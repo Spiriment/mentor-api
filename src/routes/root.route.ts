@@ -45,6 +45,7 @@ import quizRoutes from './quiz.routes';
 import referralRoutes from './referral.routes';
 import marketingRoutes from './marketing.routes';
 import safetyRoutes from './safety.routes';
+import activityRoutes from './activity.routes';
 
 let queueManager: QueueManager | null = null;
 let queueService: QueueService | null = null;
@@ -222,6 +223,9 @@ const createRootRoutes = () => {
 
   // Report & block
   rootRouter.use('/api/safety', safetyRoutes);
+
+  // Activity calendar
+  rootRouter.use('/api/activity', activityRoutes);
 
   // Public email icons (store buttons in broadcasts)
   rootRouter.use(
