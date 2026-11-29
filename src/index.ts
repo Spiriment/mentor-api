@@ -1,3 +1,4 @@
+import { keepAwakeUrl, startKeepAwake } from './common/keepAwake';
 import 'reflect-metadata';
 import express from 'express';
 import cors from 'cors';
@@ -137,6 +138,8 @@ async function startServer() {
       logger.info(
         `Server accessible at: http://localhost:${port}/api or http://YOUR_IP:${port}/api`
       );
+      // Production: stop the host's 5-minute idle shutdown (see common/keepAwake.ts)
+      startKeepAwake(keepAwakeUrl(process.env), logger);
     });
   } catch (error: any) {
     logger.error('Failed to start server', error);

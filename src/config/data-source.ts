@@ -91,6 +91,11 @@ export const AppDataSource = new DataSource({
     connectionLimit: process.env.NODE_ENV === 'production' ? 20 : 5,
     maxIdle: 10, // Maximum idle connections to keep
     idleTimeout: 60000, // 60 seconds (increased from 10 seconds for better connection reuse)
+    // TCP keep-alive on pooled connections: MySQL (or the host's network) drops connections
+    // that sit quiet, and the next query on one failed with "write ECONNRESET" (seen in
+    // production stderr.log after idle spells)
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
   },
   entities: [
     RefreshToken,
