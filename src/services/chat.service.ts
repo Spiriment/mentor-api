@@ -1,6 +1,14 @@
 import { DataSource, Repository, In } from 'typeorm';
 import { logger } from '@/config/int-services';
-import { safetyService } from './safety.service';
+import { safetyService, BLOCKED_ERROR_CODE } from './safety.service';
+import { AppError } from '@/common';
+
+/** A copy of the message without metadata.hiddenFor, for the sender */
+function stripHiddenFor<T extends { metadata?: any }>(message: T): T {
+  if (!message?.metadata || !('hiddenFor' in message.metadata)) return message;
+  const { hiddenFor: _hiddenFor, ...rest } = message.metadata;
+  return { ...message, metadata: rest } as T;
+}
 import {
   User,
   Conversation,
@@ -115,9 +123,11 @@ export class ChatService {
   async getConversationById(
     conversationId: string
   ): Promise<Conversation | null> {
+    // Not the messages relation: it held every message unfiltered (other people's private
+    // notes, messages hidden from this user). Messages come from getConversationMessages.
     return await this.conversationRepository.findOne({
       where: { id: conversationId },
-      relations: ['participants', 'participants.user', 'messages'],
+      relations: ['participants', 'participants.user'],
     });
   }
 
@@ -241,7 +251,14 @@ export class ChatService {
         .where('message.conversationId = :conversationId', {
           conversationId: participant.conversationId,
         })
-        .andWhere('message.senderId != :userId', { userId });
+        .andWhere('message.senderId != :userId', { userId })
+        // Not other people's private notes, nor messages hidden from this user (deleted "for
+        // me", or sent by someone they blocked)
+        .andWhere("(JSON_VALUE(message.metadata, '$.isPrivate') IS NULL)")
+        .andWhere(
+          "(message.metadata IS NULL OR JSON_CONTAINS(message.metadata, JSON_QUOTE(:userId), '$.hiddenFor') IS NULL OR JSON_CONTAINS(message.metadata, JSON_QUOTE(:userId), '$.hiddenFor') = 0)",
+          { userId }
+        );
 
       if (participant.lastReadMessageId) {
         // If we have a lastReadMessageId, we need to count messages after that one
@@ -283,16 +300,17 @@ export class ChatService {
       .createQueryBuilder('conversation')
       .leftJoinAndSelect('conversation.participants', 'participant')
       .leftJoinAndSelect('participant.user', 'user')
-      .leftJoinAndSelect('conversation.messages', 'message')
+      // No messages join: it sent every message of every conversation, unfiltered, and made
+      // limit() count message rows instead of conversations. The list uses lastMessagePreview.
       .where('conversation.id IN (' + userParticipantQuery.getQuery() + ')')
       .setParameters(userParticipantQuery.getParameters())
       .andWhere('conversation.status = :conversationStatus', {
         conversationStatus: 'active',
       })
       .orderBy('conversation.lastMessageAt', 'DESC')
-      .addOrderBy('message.sentAt', 'DESC')
-      .limit(limit)
-      .offset(offset);
+      // take/skip page by conversation; limit/offset counted joined participant rows
+      .take(limit)
+      .skip(offset);
 
     const conversations = await queryBuilder.getMany();
 
@@ -445,10 +463,21 @@ export class ChatService {
    */
   async createMessageOnce(
     data: CreateMessageData
-  ): Promise<{ message: Message; duplicate: boolean }> {
-    // Blocked either way: nothing gets through (private notes only reach the sender, so they stay)
+  ): Promise<{ message: Message; duplicate: boolean; hidden?: boolean }> {
+    // Blocks (private notes only reach the sender, so they're never affected):
+    // the blocker can't send; a blocked person's message is kept but hidden from the blocker,
+    // who isn't sent it, notified or shown it (common/safety messageDeliveryFor)
+    let hidden = false;
     if (!(data.metadata as any)?.isPrivate) {
-      await safetyService.assertCanMessageConversation(data.conversationId, data.senderId);
+      const { delivery, recipientId } = await safetyService.messageDelivery(data.conversationId, data.senderId);
+      if (delivery === 'refuse') {
+        throw new AppError("You can't send messages in this conversation.", 403, BLOCKED_ERROR_CODE);
+      }
+      if (delivery === 'hide' && recipientId) {
+        hidden = true;
+        const metadata = (data.metadata ?? {}) as Record<string, unknown>;
+        data = { ...data, metadata: { ...metadata, hiddenFor: [recipientId] } as any };
+      }
     }
     const clientMessageId = (data.metadata as any)?.clientMessageId;
     if (typeof clientMessageId === 'string' && clientMessageId) {
@@ -464,10 +493,11 @@ export class ChatService {
           where: { id: existing.id },
           relations: ['sender', 'conversation'],
         });
-        return { message: await this.enrichMessage(full!), duplicate: true };
+        return { message: stripHiddenFor(await this.enrichMessage(full!)), duplicate: true, hidden };
       }
     }
-    return { message: await this.createMessage(data), duplicate: false };
+    // The sender gets their message back without the hiddenFor list (it would give the block away)
+    return { message: stripHiddenFor(await this.createMessage(data)), duplicate: false, hidden };
   }
 
   async createCallLog(data: {

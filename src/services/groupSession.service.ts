@@ -11,6 +11,7 @@ import {
 import { User } from '@/database/entities/user.entity';
 import { Session, SESSION_STATUS } from '@/database/entities/session.entity';
 import { logger } from '@/config/int-services';
+import { safetyService } from './safety.service';
 import { AppError } from '@/common/errors';
 import { StatusCodes } from 'http-status-codes';
 import { USER_ROLE } from '@/common/constants';
@@ -84,10 +85,11 @@ export class GroupSessionService {
         relations: ['mentee'],
       });
 
-      // Extract unique mentees
+      // Extract unique mentees, leaving out anyone blocked either way (so they can't be invited)
+      const blocked = new Set(await safetyService.blockedIdsFor(mentorId));
       const menteeMap = new Map<string, User>();
       completedSessions.forEach((session) => {
-        if (session.mentee && !menteeMap.has(session.mentee.id)) {
+        if (session.mentee && !menteeMap.has(session.mentee.id) && !blocked.has(session.mentee.id)) {
           menteeMap.set(session.mentee.id, session.mentee);
         }
       });
@@ -350,6 +352,15 @@ export class GroupSessionService {
         throw new AppError(
           'Cannot respond to invitation within 2 hours of session start',
           StatusCodes.BAD_REQUEST
+        );
+      }
+
+      // Can't join a group hosted by someone either of them blocked (neutral wording)
+      if (data.accept) {
+        await safetyService.assertNotBlocked(
+          participant.groupSession.mentorId,
+          participant.menteeId,
+          'This session is no longer available.',
         );
       }
 

@@ -68,3 +68,23 @@ describe('buildReportContext', () => {
     assert.deepEqual(messages.map((m) => m.id), ['m1', 'm2']);
   });
 });
+
+describe('affected sessions and groups', () => {
+  it('round-trips one-to-one sessions and group invitations', async () => {
+    const { joinAffected, splitAffected } = await import('./safety');
+    const ids = joinAffected(['s1', 's2'], ['p1']);
+    assert.deepEqual(ids, ['s1', 's2', 'gp:p1']);
+    assert.deepEqual(splitAffected(ids), { sessionIds: ['s1', 's2'], groupParticipantIds: ['p1'] });
+    assert.deepEqual(splitAffected(null), { sessionIds: [], groupParticipantIds: [] });
+  });
+});
+
+describe('messageDeliveryFor', () => {
+  it('refuses for the blocker, hides for the blocked person, else delivers', async () => {
+    const { messageDeliveryFor } = await import('./safety');
+    assert.equal(messageDeliveryFor(true, false), 'refuse');
+    assert.equal(messageDeliveryFor(true, true), 'refuse');
+    assert.equal(messageDeliveryFor(false, true), 'hide');
+    assert.equal(messageDeliveryFor(false, false), 'deliver');
+  });
+});

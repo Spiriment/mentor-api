@@ -15,12 +15,18 @@ import {
 } from '@/database/entities';
 import { Session, SESSION_STATUS } from '@/database/entities/session.entity';
 import { MentorshipRequest, MENTORSHIP_REQUEST_STATUS } from '@/database/entities/mentorshipRequest.entity';
+import { GroupSession, GROUP_SESSION_STATUS } from '@/database/entities/groupSession.entity';
+import { GroupSessionParticipant, INVITATION_STATUS } from '@/database/entities/groupSessionParticipant.entity';
 import { AppNotificationType } from '@/database/entities/appNotification.entity';
 import {
   buildReportContext,
   cleanReportDetails,
   isReportReason,
   MAX_REPORTS_PER_DAY,
+  joinAffected,
+  messageDeliveryFor,
+  splitAffected,
+  type MessageDelivery,
   REPORT_CONTEXT_MESSAGES,
   REPORT_REASONS,
   REPORT_SOURCES,
@@ -84,18 +90,40 @@ export class SafetyService {
     return [...new Set(rows.map((r) => (r.blockerId === userId ? r.blockedId : r.blockerId)))];
   }
 
-  /**
-   * A message into a one-to-one conversation is refused when either side blocked the other.
-   * Group conversations aren't affected (blocking one member can't silence a whole group).
-   */
-  async assertCanMessageConversation(conversationId: string, senderId: string): Promise<void> {
+  /** The other person in a one-to-one conversation (null for groups) */
+  private async otherParticipant(conversationId: string, userId: string): Promise<string | null> {
     const others = await AppDataSource.getRepository(ConversationParticipant).find({
       where: { conversationId, status: PARTICIPANT_STATUS.ACTIVE },
       select: ['userId'],
     });
-    const otherIds = others.map((p) => p.userId).filter((id) => id !== senderId);
-    if (otherIds.length !== 1) return;
-    await this.assertNotBlocked(senderId, otherIds[0], "You can't send messages in this conversation.");
+    const otherIds = others.map((p) => p.userId).filter((id) => id !== userId);
+    return otherIds.length === 1 ? otherIds[0] : null;
+  }
+
+  /**
+   * What happens to a message (see common/safety messageDeliveryFor). Group conversations are
+   * always delivered: blocking one member can't silence a whole group.
+   */
+  async messageDelivery(conversationId: string, senderId: string): Promise<{ delivery: MessageDelivery; recipientId: string | null }> {
+    const recipientId = await this.otherParticipant(conversationId, senderId);
+    if (!recipientId) return { delivery: 'deliver', recipientId: null };
+    const { blockedByMe, blockedMe } = await this.blockStatus(senderId, recipientId);
+    return { delivery: messageDeliveryFor(blockedByMe, blockedMe), recipientId };
+  }
+
+  // "Typing…" fires on every keystroke, so its block check is cached briefly
+  private typingCache = new Map<string, { blocked: boolean; until: number }>();
+
+  /** True when typing events in this conversation shouldn't reach the other person */
+  async typingHidden(conversationId: string, userId: string): Promise<boolean> {
+    const key = `${conversationId}:${userId}`;
+    const hit = this.typingCache.get(key);
+    if (hit && hit.until > Date.now()) return hit.blocked;
+    const recipientId = await this.otherParticipant(conversationId, userId);
+    const blocked = recipientId ? await this.isBlockedBetween(userId, recipientId) : false;
+    if (this.typingCache.size > 5000) this.typingCache.clear();
+    this.typingCache.set(key, { blocked, until: Date.now() + 30_000 });
+    return blocked;
   }
 
   // ─── Blocking ────────────────────────────────────────────────────────────────
@@ -121,12 +149,14 @@ export class SafetyService {
       ],
       select: ['id'],
     });
+    const groupInvites = await this.upcomingGroupInvites(blockerId, blockedId);
+    const affected = joinAffected(upcoming.map((s) => s.id), groupInvites.map((p) => p.id));
 
     const row = existing ?? this.blocks().create({ blockerId, blockedId });
     row.blockedAt = new Date();
     row.unblockedAt = null;
-    row.sessionsReview = sessionsReviewFor(upcoming.length);
-    row.affectedSessionIds = upcoming.length ? upcoming.map((s) => s.id) : null;
+    row.sessionsReview = sessionsReviewFor(affected.length);
+    row.affectedSessionIds = affected.length ? affected : null;
     row.reviewedByAdminId = null;
     row.reviewedAt = null;
     row.reviewNotes = null;
@@ -147,16 +177,30 @@ export class SafetyService {
       blockerId,
       blockedId,
       upcomingSessions: upcoming.length,
+      groupInvites: groupInvites.length,
     });
 
-    if (upcoming.length) {
+    if (affected.length) {
       void adminAlertService.notify('safety', {
         title: 'Block needs a session review',
-        body: `A block affects ${upcoming.length} upcoming session${upcoming.length === 1 ? '' : 's'}. Cancel or keep them.`,
+        body: `A block affects ${affected.length} upcoming session${affected.length === 1 ? '' : 's'}. Cancel or keep them.`,
         link: `/safety?tab=blocks&id=${saved.id}`,
       });
     }
     return saved;
+  }
+
+  /** Open invitations to upcoming group sessions that one of the two hosts and the other is in */
+  private async upcomingGroupInvites(a: string, b: string): Promise<GroupSessionParticipant[]> {
+    return AppDataSource.getRepository(GroupSessionParticipant)
+      .createQueryBuilder('p')
+      .innerJoin(GroupSession, 'gs', 'gs.id = p.groupSessionId')
+      .where('((gs.mentorId = :a AND p.menteeId = :b) OR (gs.mentorId = :b AND p.menteeId = :a))', { a, b })
+      .andWhere('gs.status IN (:...open)', { open: [GROUP_SESSION_STATUS.INVITES_SENT, GROUP_SESSION_STATUS.CONFIRMED] })
+      .andWhere('gs.scheduledAt > :now', { now: new Date() })
+      .andWhere('p.invitationStatus IN (:...live)', { live: [INVITATION_STATUS.INVITED, INVITATION_STATUS.ACCEPTED] })
+      .select(['p.id'])
+      .getMany();
   }
 
   async unblock(blockerId: string, blockedId: string): Promise<void> {
@@ -358,7 +402,17 @@ export class SafetyService {
     }
     const [rows, total] = await qb.getManyAndCount();
 
-    const sessionIds = rows.flatMap((b) => b.affectedSessionIds ?? []);
+    const split = rows.map((b) => splitAffected(b.affectedSessionIds));
+    const sessionIds = split.flatMap((x) => x.sessionIds);
+    const participantIds = split.flatMap((x) => x.groupParticipantIds);
+    const groupInvites = participantIds.length
+      ? await AppDataSource.getRepository(GroupSessionParticipant).find({
+          where: { id: In(participantIds) },
+          relations: ['groupSession'],
+          select: { id: true, invitationStatus: true, groupSession: { id: true, title: true, scheduledAt: true, status: true } },
+        })
+      : [];
+    const inviteById = new Map(groupInvites.map((p) => [p.id, p]));
     const sessions = sessionIds.length
       ? await AppDataSource.getRepository(Session).find({
           where: { id: In(sessionIds) },
@@ -368,7 +422,7 @@ export class SafetyService {
     const byId = new Map(sessions.map((s) => [s.id, s]));
 
     return {
-      data: rows.map((b) => ({
+      data: rows.map((b, i) => ({
         id: b.id,
         blocker: b.blocker ?? null,
         blocked: b.blocked ?? null,
@@ -378,7 +432,17 @@ export class SafetyService {
         reviewedAt: b.reviewedAt ?? null,
         reviewedByAdminId: b.reviewedByAdminId ?? null,
         reviewNotes: b.reviewNotes ?? null,
-        sessions: (b.affectedSessionIds ?? []).map((id) => byId.get(id)).filter(Boolean),
+        sessions: split[i].sessionIds.map((id) => byId.get(id)).filter(Boolean),
+        groupSessions: split[i].groupParticipantIds
+          .map((id) => inviteById.get(id))
+          .filter((p): p is GroupSessionParticipant => !!p)
+          .map((p) => ({
+            participantId: p.id,
+            invitationStatus: p.invitationStatus,
+            title: p.groupSession?.title ?? 'Group session',
+            scheduledAt: p.groupSession?.scheduledAt ?? null,
+            status: p.groupSession?.status ?? null,
+          })),
       })),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
@@ -398,11 +462,13 @@ export class SafetyService {
     }
 
     let cancelled = 0;
+    let removedFromGroups = 0;
     if (decision === 'cancel') {
+      const { sessionIds, groupParticipantIds } = splitAffected(block.affectedSessionIds);
       const sessionRepo = AppDataSource.getRepository(Session);
       const sessions = await sessionRepo.find({
         where: {
-          id: In(block.affectedSessionIds ?? []),
+          id: In(sessionIds.length ? sessionIds : ['-']),
           status: In(UPCOMING_STATUSES),
           scheduledAt: MoreThan(new Date()),
         },
@@ -419,6 +485,24 @@ export class SafetyService {
           if (person) await this.notifySessionCancelled(session, person);
         }
       }
+
+      // Group sessions go on for everyone else; only this mentee's place is taken away
+      const participantRepo = AppDataSource.getRepository(GroupSessionParticipant);
+      const invites = groupParticipantIds.length
+        ? await participantRepo.find({
+            where: { id: In(groupParticipantIds), invitationStatus: In([INVITATION_STATUS.INVITED, INVITATION_STATUS.ACCEPTED]) },
+            relations: ['groupSession', 'mentee'],
+          })
+        : [];
+      for (const invite of invites) {
+        if (!invite.groupSession || new Date(invite.groupSession.scheduledAt) <= new Date()) continue;
+        invite.invitationStatus = INVITATION_STATUS.DECLINED;
+        invite.declineReason = 'Removed by the Spiriment team';
+        invite.respondedAt = new Date();
+        await participantRepo.save(invite);
+        removedFromGroups++;
+        if (invite.mentee) await this.notifyRemovedFromGroup(invite.groupSession, invite.mentee);
+      }
     }
 
     block.sessionsReview = decision === 'cancel' ? 'cancelled' : 'kept';
@@ -432,10 +516,10 @@ export class SafetyService {
       action: decision === 'cancel' ? 'admin.safety.block_sessions_cancel' : 'admin.safety.block_sessions_keep',
       targetType: 'user_block',
       targetId: blockId,
-      metadata: { cancelled, notes: block.reviewNotes },
+      metadata: { cancelled, removedFromGroups, notes: block.reviewNotes },
       ip: ip ?? null,
     });
-    return { sessionsReview: block.sessionsReview, cancelled };
+    return { sessionsReview: block.sessionsReview, cancelled, removedFromGroups };
   }
 
   private async notifySessionCancelled(session: Session, person: User) {
@@ -466,6 +550,35 @@ export class SafetyService {
     } catch (error: any) {
       logger.error('Failed to push an admin-cancelled session', error);
     }
+  }
+
+  private async notifyRemovedFromGroup(groupSession: GroupSession, person: User) {
+    const when = formatSessionTime(groupSession.scheduledAt, person.timezone);
+    const body = `You're no longer part of the group session "${groupSession.title}" on ${when}. Contact support if you have questions.`;
+    try {
+      await getAppNotificationService().createNotification({
+        userId: person.id,
+        type: AppNotificationType.SESSION_DECLINED,
+        title: 'Group session update',
+        message: body,
+        data: { groupSessionId: groupSession.id },
+      });
+    } catch (error: any) {
+      logger.error('Failed to notify about a group session removal', error);
+    }
+  }
+
+  /** Safety history for one user, shown on the admin's mentor/mentee pages */
+  async adminUserSafety(userId: string) {
+    const reports = AppDataSource.getRepository(MenteeReport);
+    const [reportsAgainst, openReportsAgainst, reportsMade, blockedBy, blocking] = await Promise.all([
+      reports.count({ where: { reportedUserId: userId } }),
+      reports.count({ where: { reportedUserId: userId, status: In(['open', 'in_review']) } }),
+      reports.count({ where: { reporterId: userId } }),
+      this.blocks().count({ where: { blockedId: userId, unblockedAt: IsNull() } }),
+      this.blocks().count({ where: { blockerId: userId, unblockedAt: IsNull() } }),
+    ]);
+    return { reportsAgainst, openReportsAgainst, reportsMade, blockedBy, blocking };
   }
 
   /** Counts for the admin sidebar badge */

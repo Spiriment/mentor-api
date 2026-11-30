@@ -154,7 +154,8 @@ export class SessionService {
         );
       }
 
-      await safetyService.assertNotBlocked(data.menteeId, data.mentorId, "You can't book a session with this person.");
+      // Neutral wording: a blocked person isn't told they were blocked
+      await safetyService.assertNotBlocked(data.menteeId, data.mentorId, "This mentor isn't available right now.");
 
       await new SubscriptionService(new EmailService(null)).assertSessionQuotaAvailable(
         data.menteeId,
@@ -1417,7 +1418,7 @@ export class SessionService {
         throw new AppError('Session not found', StatusCodes.NOT_FOUND);
       }
 
-      await safetyService.assertNotBlocked(session.mentorId, session.menteeId, "This session can't be changed.");
+      await safetyService.assertNotBlocked(session.mentorId, session.menteeId, "This session can't be changed right now.");
 
       // The mentee requests a new time (the mentor then accepts or declines it). The mentor
       // can move a still-pending request straight to a time that suits them ("Decline &

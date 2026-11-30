@@ -78,3 +78,38 @@ export function buildReportContext(
     reportedMessageId: reported.id,
   };
 }
+
+/**
+ * A block's affectedSessionIds holds one-to-one session ids as they are and group-session
+ * invitations as "gp:<participantId>", so one admin review covers both (no schema change).
+ */
+export const GROUP_PARTICIPANT_PREFIX = 'gp:';
+
+export function joinAffected(sessionIds: string[], groupParticipantIds: string[]): string[] {
+  return [...sessionIds, ...groupParticipantIds.map((id) => `${GROUP_PARTICIPANT_PREFIX}${id}`)];
+}
+
+export function splitAffected(ids: string[] | null | undefined): { sessionIds: string[]; groupParticipantIds: string[] } {
+  const sessionIds: string[] = [];
+  const groupParticipantIds: string[] = [];
+  for (const id of ids ?? []) {
+    if (id.startsWith(GROUP_PARTICIPANT_PREFIX)) groupParticipantIds.push(id.slice(GROUP_PARTICIPANT_PREFIX.length));
+    else sessionIds.push(id);
+  }
+  return { sessionIds, groupParticipantIds };
+}
+
+/**
+ * How a message from `senderId` should be handled in a one-to-one conversation:
+ *  - 'deliver'  normal
+ *  - 'refuse'   the sender blocked the other person (their app shows "You blocked …")
+ *  - 'hide'     the other person blocked the sender: it's saved and shown to the sender as
+ *               sent, but never reaches the person who blocked them (they aren't told)
+ */
+export type MessageDelivery = 'deliver' | 'refuse' | 'hide';
+
+export function messageDeliveryFor(senderBlockedRecipient: boolean, recipientBlockedSender: boolean): MessageDelivery {
+  if (senderBlockedRecipient) return 'refuse';
+  if (recipientBlockedSender) return 'hide';
+  return 'deliver';
+}

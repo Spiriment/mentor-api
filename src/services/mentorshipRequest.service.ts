@@ -35,7 +35,8 @@ export class MentorshipRequestService {
     message?: string;
   }): Promise<{ request: MentorshipRequest; alreadyExists: boolean }> {
     try {
-      await safetyService.assertNotBlocked(data.menteeId, data.mentorId, "You can't send a request to this mentor.");
+      // Neutral wording: a blocked person isn't told they were blocked
+      await safetyService.assertNotBlocked(data.menteeId, data.mentorId, "This mentor isn't available right now.");
 
       // Check if request already exists
       const existingRequest = await this.requestRepository.findOne({
@@ -243,7 +244,7 @@ export class MentorshipRequestService {
         );
       }
 
-      await safetyService.assertNotBlocked(request.mentorId, request.menteeId, "You can't accept this request.");
+      await safetyService.assertNotBlocked(request.mentorId, request.menteeId, 'This request is no longer available.');
 
       if (!request.canRespond()) {
         throw new AppError(

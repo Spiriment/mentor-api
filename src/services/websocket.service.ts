@@ -378,7 +378,7 @@ export class WebSocketService {
       }
 
       // Create message (a retry of one already saved returns it instead of a duplicate)
-      const { message, duplicate } = await this.chatService.createMessageOnce({
+      const { message, duplicate, hidden } = await this.chatService.createMessageOnce({
         conversationId,
         senderId: socket.userId!,
         content,
@@ -387,6 +387,14 @@ export class WebSocketService {
       });
       ack?.({ ok: true, message });
       if (duplicate) return; // already broadcast and notified the first time
+
+      // Sent by someone the other person blocked: it looks sent on the sender's devices and
+      // goes nowhere else (no broadcast, last-message update, delivery tick or push)
+      if (hidden) {
+        socket.emit('message-sent', { messageId: message.id, status: 'sent', sentAt: message.sentAt });
+        this.io.to(`user:${socket.userId}`).emit('new-message', { message, conversationId });
+        return;
+      }
 
       // Send confirmation to sender immediately (single tick - sent)
       socket.emit('message-sent', {
@@ -491,22 +499,30 @@ export class WebSocketService {
     socket: AuthenticatedSocket,
     conversationId: string
   ) {
-    socket.to(`conversation:${conversationId}`).emit('user-typing', {
-      userId: socket.userId,
-      conversationId,
-      isTyping: true,
-    });
+    // Not to someone who blocked them, or whom they blocked
+    void safetyService.typingHidden(conversationId, socket.userId!).then((hide) => {
+      if (hide) return;
+      socket.to(`conversation:${conversationId}`).emit('user-typing', {
+        userId: socket.userId,
+        conversationId,
+        isTyping: true,
+      });
+    }).catch(() => undefined);
   }
 
   private handleTypingStop(
     socket: AuthenticatedSocket,
     conversationId: string
   ) {
-    socket.to(`conversation:${conversationId}`).emit('user-typing', {
-      userId: socket.userId,
-      conversationId,
-      isTyping: false,
-    });
+    // Not to someone who blocked them, or whom they blocked
+    void safetyService.typingHidden(conversationId, socket.userId!).then((hide) => {
+      if (hide) return;
+      socket.to(`conversation:${conversationId}`).emit('user-typing', {
+        userId: socket.userId,
+        conversationId,
+        isTyping: false,
+      });
+    }).catch(() => undefined);
   }
 
   private async handleMarkMessageRead(
@@ -686,7 +702,7 @@ export class WebSocketService {
       }
       if (await safetyService.isBlockedBetween(socket.userId!, targetUserId)) {
         // The caller's screen already ends on call-rejected (every app version)
-        socket.emit('call-rejected', { rejectorId: targetUserId, sessionId, conversationId, reason: 'blocked' });
+        socket.emit('call-rejected', { rejectorId: targetUserId, sessionId, conversationId, reason: 'unavailable' });
         return;
       }
     } catch (error: any) {
@@ -911,6 +927,11 @@ export class WebSocketService {
       isStarred,
     });
     logger.info(`Broadcasted message star status: ${messageId} isStarred=${isStarred} in ${conversationId}`);
+  }
+
+  /** Send an event to every live connection one person has */
+  public emitToUser(userId: string, event: string, payload: unknown) {
+    this.io.to(`user:${userId}`).emit(event, payload);
   }
 
   /** Close every live connection a person has (e.g. an admin suspended the account) */

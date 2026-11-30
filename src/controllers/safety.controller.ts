@@ -17,7 +17,9 @@ export const listBlocks = async (req: Request, res: Response, next: NextFunction
 
 export const blockStatus = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    res.json({ success: true, data: await safetyService.blockStatus(req.user!.id, req.params.userId) });
+    // Only whether *you* blocked them: a blocked person isn't told they were blocked
+    const { blockedByMe } = await safetyService.blockStatus(req.user!.id, req.params.userId);
+    res.json({ success: true, data: { blockedByMe, blockedMe: false } });
   } catch (err) { next(err); }
 };
 

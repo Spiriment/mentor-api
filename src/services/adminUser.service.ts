@@ -13,6 +13,7 @@ import { MentorshipRequest, MENTORSHIP_REQUEST_STATUS } from '@/database/entitie
 import { RefreshToken } from '@/database/entities';
 import { AppError, USER_ROLE } from '@/common';
 import { adminAuditService } from './adminAudit.service';
+import { safetyService } from './safety.service';
 import { WebSocketService } from './websocket.service';
 import { logger } from '@/config/int-services';
 import {
@@ -289,6 +290,8 @@ export class AdminUserService {
         monthlyStreakData: user.monthlyStreakData,
       },
       quiz,
+      // Reports and blocks involving this person (Safety page)
+      safety: await safetyService.adminUserSafety(userId),
     };
   }
 

@@ -18,6 +18,7 @@ import { AppNotificationType } from '@/database/entities/appNotification.entity'
 import { EmailService } from '@/core/email.service';
 import { pushNotificationService } from './pushNotification.service';
 import { adminAuditService } from './adminAudit.service';
+import { safetyService } from './safety.service';
 import { adminSubscriptionService } from './adminSubscription.service';
 import { adminSessionService } from './adminSession.service';
 import { adminQuizService } from './adminQuiz.service';
@@ -243,6 +244,8 @@ export class AdminMentorService {
     return {
       user: safeUser,
       profile,
+      // Reports and blocks involving this person (Safety page)
+      safety: await safetyService.adminUserSafety(userId),
       sessionStats: {
         completed: sessionsCompleted,
         scheduled: sessionsScheduled,

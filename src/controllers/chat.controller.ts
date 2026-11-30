@@ -259,8 +259,21 @@ export class ChatController {
 
       // A retry of a message already saved (app resends when the socket didn't confirm)
       // gets that message back instead of a duplicate
-      const { message, duplicate } = await chatService.createMessageOnce(messageData);
+      const { message, duplicate, hidden } = await chatService.createMessageOnce(messageData);
       if (duplicate) {
+        res.status(201).json({ success: true, data: message, message: 'Message sent successfully' });
+        return;
+      }
+
+      // Sent by someone the other person blocked: shown as sent to the sender, nothing else
+      // (no broadcast, last-message update or push; see ChatService.createMessageOnce)
+      if (hidden) {
+        try {
+          const { WebSocketService } = require('@/services/websocket.service');
+          WebSocketService.getInstance()?.emitToUser?.(userId, 'new-message', { message, conversationId: resolvedConversationId });
+        } catch {
+          // the REST response below is enough
+        }
         res.status(201).json({ success: true, data: message, message: 'Message sent successfully' });
         return;
       }
