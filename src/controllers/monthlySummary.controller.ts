@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { MonthlySummaryService } from '../services/monthlySummary.service';
+import { monthlyReportService } from '../services/monthlyReport.service';
 import { sendSuccessResponse } from '@/common/helpers';
 import { logger } from '@/config/int-services';
 
@@ -47,11 +48,8 @@ export class MonthlySummaryController {
         month,
       });
 
-      const summary = await this.monthlySummaryService.getMonthlySummary(
-        user.id,
-        year,
-        month
-      );
+      // Old fields for older app versions, plus `report` (the redesigned report, same as the email)
+      const summary = await monthlyReportService.getForApp(user.id, year, month);
 
       return sendSuccessResponse(res, summary);
     } catch (error: any) {

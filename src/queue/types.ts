@@ -7,6 +7,8 @@ export interface EmailJobData {
   attachments?: Attachment[];
   from?: string;
   replyTo?: string;
+  /** Extra mail headers, e.g. List-Unsubscribe */
+  headers?: Record<string, string>;
 }
 export interface NotificationJob {
   pushNotificationId: string;

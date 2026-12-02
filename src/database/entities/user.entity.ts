@@ -172,6 +172,10 @@ export class User extends BaseEntity {
   @Column({ name: 'marketingEmailsOptOut', default: false })
   marketingEmailsOptOut!: boolean;
 
+  /** Turned off the monthly report email (one-click link or app setting) */
+  @Column({ name: 'monthlyReportEmailOptOut', default: false })
+  monthlyReportEmailOptOut!: boolean;
+
   @Column({ name: 'pushNotificationsEnabled', type: 'boolean', default: true })
   pushNotificationsEnabled!: boolean;
 

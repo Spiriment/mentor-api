@@ -1,3 +1,4 @@
+import type { MonthlyReport } from '@/common/monthlyReport';
 import { Entity, Column, ManyToOne, Index } from 'typeorm';
 import { BaseEntity } from './base.entity';
 import { User } from './user.entity';
@@ -56,4 +57,12 @@ export class MonthlySummary extends BaseEntity {
 
   @Column({ name: 'ntCount', type: 'int', default: 0 })
   ntCount!: number;
+
+  /** The redesigned report as built (common/monthlyReport); the email and the app show this */
+  @Column({ name: 'report', type: 'json', nullable: true })
+  report?: MonthlyReport | null;
+
+  /** When the month's report was emailed; each month goes out once */
+  @Column({ name: 'emailedAt', type: 'datetime', nullable: true })
+  emailedAt?: Date | null;
 }

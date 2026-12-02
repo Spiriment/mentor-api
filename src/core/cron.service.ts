@@ -1,3 +1,4 @@
+import { monthlyReportService } from '@/services/monthlyReport.service';
 import * as cron from "node-cron";
 import { DataSource } from "typeorm";
 import { logger, redis } from "@/config/int-services";
@@ -11,7 +12,6 @@ import { MonthlySummaryService } from "@/services/monthlySummary.service";
 import { sessionAutoUpdateService } from "@/services/sessionAutoUpdate.service";
 import { AssignmentReminderService } from "@/services/assignmentReminder.service";
 import { EmailService } from "./email.service";
-import { subMonths } from "date-fns";
 import { pruneCronRuns, runCronOnce } from "@/common/cronRuns";
 import { SubscriptionService } from "@/services/subscription.service";
 import { adminOrgPlanService } from "@/services/adminOrgPlan.service";
@@ -217,14 +217,12 @@ export class CronService {
       this.monthlySummaryService = new MonthlySummaryService();
 
       // Schedule monthly report job - runs at 00:00 on the 1st of every month
-      const monthlyReportTask = this.scheduleOnce("monthly-report", "0 0 1 * *",
+      // Hourly: each member gets last month's report at about 8 AM their time on the 1st
+      // (the old midnight-UTC run used server time, which reported the month before last)
+      const monthlyReportTask = this.scheduleOnce("monthly-report", "5 * * * *",
         async () => {
           try {
-            const previousMonthDate = subMonths(new Date(), 1);
-            const year = previousMonthDate.getFullYear();
-            const month = previousMonthDate.getMonth() + 1;
-            
-            await this.monthlySummaryService?.processMonthlyReportsForAllUsers(emailService, year, month);
+            await monthlyReportService.sendDueReports(emailService);
           } catch (error) {
             logger.error(
               "Error in monthly report cron job:",
@@ -238,7 +236,7 @@ export class CronService {
       );
 
       this.tasks.set("monthly-report", monthlyReportTask);
-      logger.info("Monthly report cron job scheduled (1st of month at 00:00 UTC)");
+      logger.info("Monthly report cron job scheduled (hourly; 8 AM local on the 1st)");
 
       // Schedule missed session check job - runs every 30 minutes
       const missedSessionCheckTask = this.scheduleOnce("missed-session-check", "*/30 * * * *",

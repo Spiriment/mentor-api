@@ -175,6 +175,7 @@ export class EmailService {
       html: options.compiledContent,
       attachments,
       ...(options.replyTo ? { replyTo: options.replyTo } : {}),
+      ...(options.headers ? { headers: options.headers } : {}),
     };
 
     this.logger.info('📤 Attempting to send email', {
@@ -310,6 +311,7 @@ export class EmailService {
       partialName: string;
       templateData: Record<string, any>;
       attachments?: { filename: string; path: string }[];
+      headers?: Record<string, string>;
     },
     priority: number = 5
   ): Promise<void> {
@@ -323,6 +325,7 @@ export class EmailService {
       subject: emailData.subject,
       compiledContent: content,
       attachments: emailData.attachments,
+      ...(emailData.headers ? { headers: emailData.headers } : {}),
     };
 
     if (this.queueService) {
@@ -961,35 +964,22 @@ export class EmailService {
     });
   }
 
+  /** Monthly report (data from MonthlyReportService.emailData) with one-click unsubscribe */
   public async sendMonthlyReportEmail(props: {
     to: string;
-    userName: string;
-    monthName: string;
-    year: number;
-    daysInMonth: number;
-    currentStreak: number;
-    totalDaysRead: number;
-    totalReadingMinutes: number;
-    avgWeeklyStreak: number;
-    longestConsecutiveDays: number;
-    sessionsCount: number;
-    readingTimePreferenceLabel: string;
-    topBooks: string[];
-    hasTopBooks: boolean;
-    otCount: number;
-    ntCount: number;
-    otFocus: boolean;
-    ntFocus: boolean;
-    otCountSingle: boolean;
-    ntCountSingle: boolean;
+    subject: string;
+    unsubscribeUrl: string;
+    [key: string]: unknown;
   }): Promise<void> {
     await this.sendEmailWithTemplate({
       to: props.to,
-      subject: `Your Monthly Progress Report: ${props.monthName} ${props.year} - Spiriment`,
+      subject: props.subject,
       partialName: 'monthly-report',
-      templateData: {
-        ...props,
-        currentYear: new Date().getFullYear(),
+      templateData: { ...props, title: props.subject, currentYear: new Date().getFullYear() },
+      // Gmail and Yahoo expect one-click unsubscribe on regular mail like this
+      headers: {
+        'List-Unsubscribe': `<${props.unsubscribeUrl}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
       },
     });
   }

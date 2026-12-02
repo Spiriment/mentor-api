@@ -1,114 +1,134 @@
-<h2 style="font-size: 22px; font-weight: 700; color: #3A5A40; margin: 0 0 4px 0;">
-  Monthly Progress — {{monthName}} {{year}} 📈
-</h2>
-<p style="color: #888; font-size: 14px; margin: 0 0 24px 0;">Your spiritual activity summary — same as in the Spiriment app.</p>
+{{!--
+  Monthly report. Data: MonthlyReportService.emailData. Email-safe on purpose: tables, inline
+  styles and solid colours only (no gradients, flexbox or emoji headings), so it reads the same
+  in Gmail, Outlook and Apple Mail, and with images off. The logo comes from baseLayout.
+--}}
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">{{preheader}}</div>
 
-<p>Hi <strong>{{userName}}</strong>,</p>
-<p>
-  Here's your full Spiriment progress report for <strong>{{monthName}} {{year}}</strong>.
-  Keep going — consistency is where growth happens.
-</p>
+{{#if quiet}}
+  <h2 style="font-size:24px;line-height:1.25;color:#21392A;margin:0 0 12px 0;">New month, fresh start, {{name}}</h2>
+  <p style="margin:0 0 16px 0;">{{r.monthName}} was quiet, and that's okay. Five minutes with a Psalm is all it takes to start a new streak.</p>
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:0 0 20px 0;">
+    <tr><td style="background-color:#FBF5E6;border:1px solid #F0DFB2;border-radius:10px;padding:14px 16px;font-size:15px;color:#3D2F0A;">
+      <strong style="color:#6A4D0C;">Try this:</strong> Psalm 23 tonight. It counts as day 1.
+    </td></tr>
+  </table>
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr><td align="center">
+    <a href="{{openAppUrl "bible"}}" class="button" style="display:inline-block;background-color:#2F4A35;color:#FFFFFF;text-decoration:none;font-weight:600;border-radius:10px;padding:13px 28px;">Open the Bible</a>
+  </td></tr></table>
+{{else}}
+  <!-- Headline -->
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:0 0 18px 0;">
+    <tr><td style="background-color:#2F4A35;border-radius:14px;padding:20px 22px;">
+      <div style="font-size:22px;line-height:1.25;font-weight:700;color:#FFFFFF;">{{headline}}</div>
+      {{#if subline}}<div style="font-size:14px;color:#CFE0D3;margin-top:6px;">{{subline}}</div>{{/if}}
+    </td></tr>
+  </table>
 
-<!-- Hero: days read this month (matches app) -->
-<table width="100%" cellpadding="0" cellspacing="0" style="margin: 24px 0; background: linear-gradient(135deg, #3A5A40 0%, #588157 100%); border-radius: 16px; overflow: hidden;">
-  <tr>
-    <td style="padding: 24px 28px; color: #ffffff;">
-      <div style="font-size: 12px; opacity: 0.9; margin-bottom: 8px; letter-spacing: 0.5px;">📅 DAYS READ</div>
-      <div style="font-size: 36px; font-weight: 800; margin-bottom: 8px;">{{totalDaysRead}}/{{daysInMonth}}</div>
-      <div style="font-size: 13px; opacity: 0.85; line-height: 1.5; max-width: 280px;">
-        Let the word of Christ dwell in you richly in all wisdom — Colossians 3:16
-      </div>
-    </td>
-  </tr>
-</table>
-
-<!-- Stats grid -->
-<table width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 8px 0;">
-  <tr>
-    <td width="48%" style="background: #f3f7f4; border-left: 4px solid #3A5A40; border-radius: 8px; padding: 16px 18px; vertical-align: top;">
-      <div style="font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px;">Longest Run</div>
-      <div style="font-size: 26px; font-weight: 700; color: #3A5A40;">{{longestConsecutiveDays}} days</div>
-      <div style="font-size: 11px; color: #888; margin-top: 6px; font-style: italic;">Meditate therein day and night (Joshua 1:8)</div>
-    </td>
-    <td width="4%"></td>
-    <td width="48%" style="background: #f3f7f4; border-left: 4px solid #3A5A40; border-radius: 8px; padding: 16px 18px; vertical-align: top;">
-      <div style="font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px;">Minutes Read</div>
-      <div style="font-size: 26px; font-weight: 700; color: #3A5A40;">{{totalReadingMinutes}}</div>
-      <div style="font-size: 11px; color: #888; margin-top: 6px;">Every minute is God's presence.</div>
-    </td>
-  </tr>
-  <tr><td colspan="3" style="height: 12px;"></td></tr>
-  <tr>
-    <td width="48%" style="background: #f3f7f4; border-left: 4px solid #3A5A40; border-radius: 8px; padding: 16px 18px; vertical-align: top;">
-      <div style="font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px;">Days per Week</div>
-      <div style="font-size: 26px; font-weight: 700; color: #3A5A40;">{{avgWeeklyStreak}} 🔥</div>
-      <div style="font-size: 11px; color: #888; margin-top: 6px;">Don't stop now!</div>
-    </td>
-    <td width="4%"></td>
-    <td width="48%" style="background: #f3f7f4; border-left: 4px solid #3A5A40; border-radius: 8px; padding: 16px 18px; vertical-align: top;">
-      <div style="font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px;">Mentorship Sessions</div>
-      <div style="font-size: 26px; font-weight: 700; color: #3A5A40;">{{sessionsCount}}</div>
-      <div style="font-size: 11px; color: #888; margin-top: 6px;">Connecting with mentors transforms life.</div>
-    </td>
-  </tr>
-  <tr><td colspan="3" style="height: 12px;"></td></tr>
-  <tr>
-    <td colspan="3" style="background: #f3f7f4; border-left: 4px solid #3A5A40; border-radius: 8px; padding: 16px 18px; vertical-align: top;">
-      <div style="font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px;">Best Reading Time</div>
-      <div style="font-size: 20px; font-weight: 700; color: #3A5A40;">{{readingTimePreferenceLabel}}</div>
-      <div style="font-size: 11px; color: #888; margin-top: 6px;">When you read most often this month.</div>
-    </td>
-  </tr>
-</table>
-
-<!-- Top Books -->
-<table width="100%" cellpadding="0" cellspacing="0" style="margin: 12px 0 24px 0;">
-  <tr>
-    <td style="background: #f3f7f4; border-left: 4px solid #3A5A40; border-radius: 8px; padding: 16px 18px;">
-      <div style="font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px;">📖 Top Books</div>
-      {{#if hasTopBooks}}
-        {{#each topBooks}}
-        <div style="font-size: 15px; color: {{#if @first}}#3A5A40{{else}}#555{{/if}}; font-weight: {{#if @first}}700{{else}}500{{/if}}; margin-bottom: 6px;">
-          {{#if @first}}★ {{/if}}{{this}}
-        </div>
-        {{/each}}
-      {{else}}
-        <div style="font-size: 15px; color: #888;">No books recorded this month yet.</div>
-      {{/if}}
-    </td>
-  </tr>
-</table>
-
-<!-- Testament Focus -->
-<table width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 24px 0;">
-  <tr>
-    <td style="background: #f3f7f4; border-left: 4px solid #3A5A40; border-radius: 8px; padding: 16px 18px;">
-      <div style="font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px;">Testament Focus</div>
-      <table width="100%" cellpadding="0" cellspacing="0">
-        <tr>
-          <td width="48%" style="padding: 10px 12px; border-radius: 8px; background: {{#if ntFocus}}#3A5A40{{else}}#e8ece9{{/if}}; color: {{#if ntFocus}}#fff{{else}}#555{{/if}}; font-weight: 600; font-size: 14px;">
-            New Testament {{#if ntFocus}}✓{{/if}}
-            <div style="font-size: 11px; font-weight: 400; opacity: 0.85; margin-top: 2px;">{{ntCount}} reading{{#unless ntCountSingle}}s{{/unless}}</div>
+  {{#unless mentorOnly}}
+  <!-- Month calendar: green = read the Bible; dots = quiz, study, session -->
+  <table width="100%" cellpadding="0" cellspacing="4" role="presentation" style="margin:0 0 6px 0;table-layout:fixed;">
+    <tr>
+      <td align="center" style="font-size:11px;color:#8A948C;font-weight:600;">S</td>
+      <td align="center" style="font-size:11px;color:#8A948C;font-weight:600;">M</td>
+      <td align="center" style="font-size:11px;color:#8A948C;font-weight:600;">T</td>
+      <td align="center" style="font-size:11px;color:#8A948C;font-weight:600;">W</td>
+      <td align="center" style="font-size:11px;color:#8A948C;font-weight:600;">T</td>
+      <td align="center" style="font-size:11px;color:#8A948C;font-weight:600;">F</td>
+      <td align="center" style="font-size:11px;color:#8A948C;font-weight:600;">S</td>
+    </tr>
+    {{#each weeks}}
+    <tr>
+      {{#each this}}
+        {{#if this}}
+          <td valign="top" style="height:38px;border-radius:7px;padding:3px 4px;font-size:11px;line-height:1.2;{{#if read}}background-color:#3A6B46;color:#D6EAD9;{{else}}background-color:#EDF1EE;color:#93A096;{{/if}}">
+            {{day}}<br />
+            {{#each dots}}<span style="display:inline-block;width:6px;height:6px;border-radius:3px;background-color:{{this}};margin-right:1px;"></span>{{/each}}
           </td>
-          <td width="4%"></td>
-          <td width="48%" style="padding: 10px 12px; border-radius: 8px; background: {{#if otFocus}}#3A5A40{{else}}#e8ece9{{/if}}; color: {{#if otFocus}}#fff{{else}}#555{{/if}}; font-weight: 600; font-size: 14px;">
-            Old Testament {{#if otFocus}}✓{{/if}}
-            <div style="font-size: 11px; font-weight: 400; opacity: 0.85; margin-top: 2px;">{{otCount}} reading{{#unless otCountSingle}}s{{/unless}}</div>
-          </td>
-        </tr>
-      </table>
-    </td>
-  </tr>
-</table>
+        {{else}}
+          <td></td>
+        {{/if}}
+      {{/each}}
+    </tr>
+    {{/each}}
+  </table>
+  <p style="font-size:12px;color:#6B776E;margin:0 0 18px 0;">
+    <span style="display:inline-block;width:8px;height:8px;border-radius:4px;background-color:#3A6B46;"></span> Read&nbsp;&nbsp;
+    <span style="display:inline-block;width:8px;height:8px;border-radius:4px;background-color:#E9B44C;"></span> Quiz&nbsp;&nbsp;
+    <span style="display:inline-block;width:8px;height:8px;border-radius:4px;background-color:#5B8DEF;"></span> Study&nbsp;&nbsp;
+    <span style="display:inline-block;width:8px;height:8px;border-radius:4px;background-color:#A178DF;"></span> Session
+  </p>
 
-<p style="color: #555; font-size: 14px; font-style: italic; border-top: 1px solid #EBEEEC; padding-top: 20px; margin-top: 8px;">
-  Every minute spent studying the Bible counts.
+  <!-- Highlights -->
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border:1px solid #E4E9E5;border-radius:10px;margin:0 0 18px 0;table-layout:fixed;">
+    <tr>
+      <td align="center" style="padding:12px 6px;">
+        <div style="font-size:24px;font-weight:700;color:#21392A;line-height:1.1;">{{r.readingDays}}</div>
+        <div style="font-size:12px;color:#6B776E;">{{readingLabel}}</div>
+      </td>
+      <td align="center" style="padding:12px 6px;border-left:1px solid #E4E9E5;">
+        <div style="font-size:24px;font-weight:700;color:#21392A;line-height:1.1;">{{r.quizzes.count}}</div>
+        <div style="font-size:12px;color:#6B776E;">{{quizLabel}}</div>
+      </td>
+      <td align="center" style="padding:12px 6px;border-left:1px solid #E4E9E5;">
+        <div style="font-size:24px;font-weight:700;color:#21392A;line-height:1.1;">{{r.chaptersStudied}}</div>
+        <div style="font-size:12px;color:#6B776E;">{{chaptersLabel}}</div>
+      </td>
+    </tr>
+  </table>
+  {{/unless}}
+
+  {{#if mentorLine}}
+  <!-- Mentor -->
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:0 0 18px 0;">
+    <tr><td style="background-color:#F4F1FB;border-radius:10px;padding:14px 16px;">
+      <div style="font-size:15px;font-weight:700;color:#3B2A63;">As a mentor this month</div>
+      <div style="font-size:14px;color:#4A4458;margin-top:4px;">{{mentorLine.stats}}</div>
+      {{#if mentorLine.menteeReading}}<div style="font-size:14px;color:#4A4458;">{{mentorLine.menteeReading}}</div>{{/if}}
+    </td></tr>
+  </table>
+  {{/if}}
+
+  {{#if hasMoments}}
+  <!-- This month's moments -->
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:0 0 6px 0;">
+    {{#if proficiencyTitle}}
+    <tr><td style="border-top:1px solid #EEF1EE;padding:10px 0;">
+      <div style="font-size:15px;font-weight:700;color:#1F2F24;">{{proficiencyTitle}}</div>
+      <div style="font-size:13px;color:#6B776E;">{{proficiencyDetail}}</div>
+    </td></tr>
+    {{/if}}
+    {{#each badgeLines}}
+    <tr><td style="border-top:1px solid #EEF1EE;padding:10px 0;">
+      <div style="font-size:15px;font-weight:700;color:#1F2F24;">New badge: {{this}}</div>
+    </td></tr>
+    {{/each}}
+    {{#if sessionLine}}
+    <tr><td style="border-top:1px solid #EEF1EE;padding:10px 0;">
+      <div style="font-size:15px;font-weight:700;color:#1F2F24;">{{sessionLine}}</div>
+    </td></tr>
+    {{/if}}
+    {{#if topBooksLine}}
+    <tr><td style="border-top:1px solid #EEF1EE;padding:10px 0;">
+      <div style="font-size:14px;color:#3C4A40;">{{topBooksLine}}</div>
+    </td></tr>
+    {{/if}}
+  </table>
+  {{/if}}
+
+  <!-- One reachable goal -->
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:14px 0 20px 0;">
+    <tr><td style="background-color:#FBF5E6;border:1px solid #F0DFB2;border-radius:10px;padding:14px 16px;font-size:15px;color:#3D2F0A;">
+      <strong style="color:#6A4D0C;">For {{nextMonth}}:</strong> {{r.goal.text}}
+    </td></tr>
+  </table>
+
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr><td align="center">
+    <a href="{{openAppUrl "reports"}}" class="button" style="display:inline-block;background-color:#2F4A35;color:#FFFFFF;text-decoration:none;font-weight:600;border-radius:10px;padding:13px 28px;">See your month in the app</a>
+  </td></tr></table>
+{{/if}}
+
+<p style="font-size:12px;color:#8A948C;border-top:1px solid #EEF1EE;padding-top:14px;margin:24px 0 0 0;">
+  You get this once a month as part of your Spiriment {{#if isMentor}}mentor account{{else}}plan{{/if}}.
+  <a href="{{unsubscribeUrl}}" style="color:#5D6A60;text-decoration:underline;">Turn off monthly emails</a>
 </p>
-
-<div style="text-align: center; margin: 28px 0 8px 0;">
-  <a href="{{openAppUrl "reports"}}" class="button">View Full Report in App</a>
-</div>
-
-<p>Keep going, {{userName}} — you're doing amazing. 🌿</p>
-
-<p>Warm regards,<br /><strong>The Spiriment Team</strong></p>
