@@ -42,6 +42,7 @@ import { StatusCodes } from 'http-status-codes';
 import { OAuth2Client } from 'google-auth-library';
 import appleSigninAuth from 'apple-signin-auth';
 import { randomInt } from 'crypto';
+import { scrubDeletedAccountData, selfDeletedEmail } from './accountScrub';
 
 /** How long an emailed sign-in code works */
 const OTP_VALID_MINUTES = 10;
@@ -1366,7 +1367,7 @@ export class AuthService {
     await this.UserRepository.update(userId, {
       accountStatus: ACCOUNT_STATUS.DELETED,
       isActive: false,
-      email: `deleted_${userId}@deleted.local`,
+      email: selfDeletedEmail(userId),
       firstName: null as any,
       lastName: null as any,
       middleName: null as any,
@@ -1389,22 +1390,8 @@ export class AuthService {
       notificationPreferences: [],
     });
 
-    // A mentor's public profile (photo, video, story, church) lived on after deletion and kept
-    // showing to mentees. Take it out of the directory and clear what identifies them; the row
-    // itself stays so past sessions and reviews still resolve.
-    await AppDataSource.getRepository(MentorProfile).update(
-      { userId },
-      {
-        isApproved: false,
-        profileImage: null as any,
-        videoIntroduction: null as any,
-        christianJourney: null as any,
-        maturityDefinition: null as any,
-        churchAffiliation: null as any,
-        leadershipRoles: null as any,
-        eSignature: null,
-      },
-    );
+    // Mentor/mentee profile photos, video, story, church and signature, and every phone
+    await scrubDeletedAccountData(userId);
 
     this.logger.info('User self-deleted account', { userId });
     return { success: true };
