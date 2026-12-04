@@ -70,6 +70,9 @@ const BOOK_NAME_MAP: Record<string, string> = {
   Proverbs: 'PRO',
   Ecclesiastes: 'ECC',
   'Song of Solomon': 'SNG',
+  // The app's name for it. Without this the book code fell back to "SON", which Bible Brain
+  // doesn't know, and every book's chapter came back mixed together
+  'Song of Songs': 'SNG',
   Isaiah: 'ISA',
   Jeremiah: 'JER',
   Lamentations: 'LAM',
