@@ -18,6 +18,8 @@ const ALLOWED_PREFIXES = [
   'browse-mentors',
   'group-sessions',
   'subscription',
+  // Bible book list, or one chapter (bible/John/3): monthly email and shared verse pictures
+  'bible',
 ];
 
 function isAllowedAppPath(path: string): boolean {
