@@ -279,6 +279,8 @@ export class AdminSessionService {
     };
   }
 
+  // users has no profileImage column (photos are on the mentor/mentee profiles): selecting it
+  // made this query fail, so session details never opened in the admin
   async getSessionById(sessionId: string) {
     const session = await AppDataSource.getRepository(Session)
       .createQueryBuilder('s')
@@ -289,20 +291,31 @@ export class AdminSessionService {
         'mentor.firstName',
         'mentor.lastName',
         'mentor.email',
-        'mentor.profileImage',
       ])
       .addSelect([
         'mentee.id',
         'mentee.firstName',
         'mentee.lastName',
         'mentee.email',
-        'mentee.profileImage',
       ])
       .where('s.id = :id', { id: sessionId })
       .getOne();
 
     if (!session) throw new AppError('Session not found', 404);
-    return this.formatSession(session, true);
+
+    // Whether the mentee checked each assignment off, and when. Not their note to the mentor.
+    // null when it can't be read (e.g. before the session_assignments migration has run).
+    let assignmentProgress: { text: string; completedAt: Date | null }[] | null = null;
+    if (Array.isArray(session.assignments) && session.assignments.length > 0) {
+      try {
+        const { sessionAssignmentService } = await import('./sessionAssignment.service');
+        const rows = await sessionAssignmentService.syncAssignments(session.id);
+        assignmentProgress = rows.map((r) => ({ text: r.text, completedAt: r.completedAt ?? null }));
+      } catch (error) {
+        this.logger.warn('Could not load assignment progress', { sessionId, error: String(error) });
+      }
+    }
+    return { ...this.formatSession(session, true), assignmentProgress };
   }
 
   async updateSessionStatus(sessionId: string, status: SESSION_STATUS) {
