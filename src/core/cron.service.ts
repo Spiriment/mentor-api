@@ -285,6 +285,28 @@ export class CronService {
       this.tasks.set("assignment-reminder", assignmentReminderTask);
       logger.info("Assignment reminder cron job scheduled (every hour)");
 
+      // Every hour at :20: one reminder to mentees whose assignments are still open a few days on
+      const assignmentNudgeTask = this.scheduleOnce("assignment-nudge", "20 * * * *",
+        async () => {
+          try {
+            const { sessionAssignmentService } = await import("../services/sessionAssignment.service");
+            const sent = await sessionAssignmentService.sendNudges();
+            if (sent) logger.info(`Assignment nudge: reminded ${sent} mentee(s)`);
+          } catch (error) {
+            logger.error(
+              "Error in assignment nudge cron job:",
+              error instanceof Error ? error : new Error(String(error))
+            );
+          }
+        },
+        {
+          timezone: "UTC",
+        }
+      );
+
+      this.tasks.set("assignment-nudge", assignmentNudgeTask);
+      logger.info("Assignment nudge cron job scheduled (every hour)");
+
       // ── Subscription cron jobs ──────────────────────────────────────────────
       const subEmailService = new EmailService(null);
       const subscriptionService = new SubscriptionService(subEmailService);

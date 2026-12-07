@@ -30,6 +30,7 @@ export * from './mentorProfile.entity';
 // Session entities
 export * from './session.entity';
 export * from './sessionReview.entity';
+export * from './sessionAssignment.entity';
 export * from './mentorAvailability.entity';
 export * from './groupSession.entity';
 export * from './groupSessionParticipant.entity';

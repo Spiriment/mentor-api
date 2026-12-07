@@ -16,6 +16,7 @@ import { mentorRoutes } from './mentor.routes';
 import { uploadRoutes } from './upload.routes';
 import { streakRoutes } from './streak.routes';
 import { sessionRoutes } from './session.routes';
+import { sessionAssignmentRoutes } from './sessionAssignment.routes';
 import { bibleRoutes } from './bible.routes';
 import { bibleUserRoutes } from './bibleUser.routes';
 import studyRoutes from '@/controllers/study.controller';
@@ -161,6 +162,9 @@ const createRootRoutes = () => {
 
   // Session routes
   rootRouter.use('/api/sessions', sessionRoutes);
+
+  // Assignments mentees check off
+  rootRouter.use('/api/assignments', sessionAssignmentRoutes);
 
   // Bible routes - register user routes FIRST to avoid matching /:book/:chapter
   rootRouter.use('/api/bible/user', bibleUserRoutes);

@@ -439,6 +439,14 @@ export class SessionController {
         mentorId: user.id,
       });
 
+      // The items the mentee checks off follow the list (they're also synced whenever read)
+      try {
+        const { sessionAssignmentService } = await import('../services/sessionAssignment.service');
+        await sessionAssignmentService.syncAssignments(session.id);
+      } catch (syncError: any) {
+        this.logger.error('Failed to sync session assignments', syncError, { sessionId });
+      }
+
       // Only when assignments were added: saving again or editing the summary used to email
       // the mentee the same assignments each time
       const added = newAssignments(before?.assignments, assignments);

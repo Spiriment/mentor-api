@@ -145,6 +145,8 @@ export class Session {
     sent15min?: boolean;
     sentStartNow?: boolean;
     sentAssignmentReminder?: boolean;
+    /** The mentee was reminded of assignments still open (sessionAssignment.service sendNudges) */
+    sentAssignmentNudge?: boolean;
   };
 
   @Column({ default: false })

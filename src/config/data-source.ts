@@ -68,6 +68,7 @@ import {
   DemoVisitor,
   UserPushToken,
   UserBlock,
+  SessionAssignment,
 } from '@/database/entities';
 
 import { ChurchPrivacyAcceptance } from '@/church-portal/entities/churchPrivacyAcceptance.entity';
@@ -168,6 +169,7 @@ export const AppDataSource = new DataSource({
     DemoVisitor,
     UserPushToken,
     UserBlock,
+    SessionAssignment,
   ],
   migrations: [
     process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging'

@@ -20,6 +20,7 @@ export enum AppNotificationType {
   SESSION_REMINDER = 'session_reminder',
   SESSION_REVIEW_SUBMITTED = 'session_review_submitted',
   SESSION_ASSIGNMENTS = 'session_assignments',
+  SESSION_ASSIGNMENT_COMPLETED = 'session_assignment_completed',
   RESCHEDULE_REQUEST = 'reschedule_request',
   RESCHEDULE_ACCEPTED = 'reschedule_accepted',
   RESCHEDULE_DECLINED = 'reschedule_declined',
