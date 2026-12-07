@@ -35,6 +35,7 @@ import broadcastsRoutes from './routes/broadcasts.routes';
 import invoicesRoutes from './routes/invoices.routes';
 import receiptsRoutes from './routes/receipts.routes';
 import demoVisitorsRoutes from './routes/demoVisitors.routes';
+import referralsRoutes from './routes/referrals.routes';
 
 const adminAuthLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -96,6 +97,7 @@ export function createAdminRouter(): Router {
   protectedAdmin.use('/invoices', invoicesRoutes);
   protectedAdmin.use('/receipts', receiptsRoutes);
   protectedAdmin.use('/demo-visitors', demoVisitorsRoutes);
+  protectedAdmin.use('/referrals', referralsRoutes);
 
   protectedAdmin.get(
     '/message-templates/:templateId',
