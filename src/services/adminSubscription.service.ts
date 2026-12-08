@@ -24,6 +24,7 @@ import {
   PAYING_TIERS,
 } from '@/common/constants/subscriptionMetrics';
 import { CANCEL_AT_PERIOD_END_NOTE } from '@/services/subscription.service';
+import { grantEndsAt } from '@/common/subscription/adminGrantEnd';
 
 const MAX_INTERNAL_TEST_CODES = 3;
 const ADMIN_MANUAL_NOTE = 'Manually granted by admin';
@@ -313,15 +314,13 @@ export class AdminSubscriptionService {
     const repo = AppDataSource.getRepository(UserSubscription);
     let row = await this.findForUser(userId);
 
+    // A picked day means access through the end of it (see grantEndsAt)
     const resolveExpiresAt = (): Date | null => {
-      if (
-        input.expiresAt === undefined ||
-        input.expiresAt === null ||
-        input.expiresAt === ''
-      ) {
-        return null;
+      try {
+        return grantEndsAt(input.expiresAt);
+      } catch {
+        throw new AppError('Invalid expiry date', 400);
       }
-      return new Date(input.expiresAt);
     };
 
     if (!row) {

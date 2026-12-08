@@ -16,6 +16,7 @@ import { logger } from '@/config/int-services';
 import { sameQuotaMonth } from '@/common/sessionQuota';
 import { familyPlanService } from './familyPlan.service';
 import { shouldIgnoreCrossProviderUpdate } from '@/common/subscription/crossProviderGuard';
+import { ADMIN_GRANT_ENDED_NOTE } from '@/common/subscription/adminGrantEnd';
 import {
   TRIAL_EXPIRED_NOTE,
   CANCEL_AT_PERIOD_END_NOTE,
@@ -671,6 +672,44 @@ export class SubscriptionService {
       .execute();
 
     return result.affected ?? 0;
+  }
+
+  /**
+   * Premium granted from the admin with an end date stops on that date: the account goes back
+   * to Free. Only admin grants (store and Stripe subscriptions end through their own webhooks);
+   * grants without an end date are left alone.
+   */
+  async endExpiredAdminGrants(): Promise<string[]> {
+    const now = new Date();
+    const ended = await this.subRepo
+      .createQueryBuilder('s')
+      .select(['s.id', 's.userId'])
+      .where('s.externalProvider = :admin', { admin: 'admin' })
+      .andWhere('s.status = :active', { active: 'active' })
+      .andWhere("s.tier != 'free' AND s.tier != 'none'")
+      .andWhere('s.expiresAt IS NOT NULL AND s.expiresAt < :now', { now })
+      .getMany();
+    if (!ended.length) return [];
+
+    await this.subRepo
+      .createQueryBuilder()
+      .update(UserSubscription)
+      .set({
+        tier: 'free',
+        status: 'active',
+        expiresAt: null,
+        mrrCents: null,
+        externalRef: null,
+        externalProvider: null,
+        billingInterval: null,
+        notes: `${ADMIN_GRANT_ENDED_NOTE} ${now.toISOString().slice(0, 10)}`,
+      })
+      .where('id IN (:...ids)', { ids: ended.map((s) => s.id) })
+      // Unchanged since it was read (an admin may have just extended it)
+      .andWhere('externalProvider = :admin', { admin: 'admin' })
+      .andWhere('expiresAt < :now', { now })
+      .execute();
+    return ended.map((s) => s.userId);
   }
 
   async acknowledgeTrialExpired(userId: string): Promise<void> {

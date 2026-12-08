@@ -354,6 +354,23 @@ export class CronService {
       this.tasks.set("trial-convert", trialConvertTask);
       logger.info("Trial conversion cron job scheduled (daily 10:00 UTC)");
 
+      // Hourly at :05 — Premium granted from the admin ends on its end date (e.g. mentors' free access)
+      const adminGrantEndTask = this.scheduleOnce("admin-grant-end", "5 * * * *",
+        async () => {
+          try {
+            const userIds = await subscriptionService.endExpiredAdminGrants();
+            if (userIds.length > 0) {
+              logger.info(`Ended ${userIds.length} admin-granted subscription(s) past their end date`, { userIds });
+            }
+          } catch (err) {
+            logger.error("Error ending admin-granted subscriptions", err instanceof Error ? err : new Error(String(err)));
+          }
+        },
+        { timezone: "UTC" }
+      );
+      this.tasks.set("admin-grant-end", adminGrantEndTask);
+      logger.info("Admin grant end cron job scheduled (hourly at :05)");
+
       // Daily at 11:00 UTC — downgrade past_due accounts after 1-day grace period
       const gracePeriodTask = this.scheduleOnce("grace-period-downgrade", "0 11 * * *",
         async () => {

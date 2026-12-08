@@ -4,7 +4,6 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { jwt } from '@/config/int-services';
 import { validate } from '@/common';
-import { adminController } from '../controllers/admin.controller';
 import { adminMentorApplicationController } from '@/controllers/adminMentorApplication.controller';
 import { adminAuditLogController } from '@/controllers/adminAuditLog.controller';
 import { createAdminAuthMiddleware } from './middleware/adminAuth.middleware';
@@ -36,6 +35,7 @@ import invoicesRoutes from './routes/invoices.routes';
 import receiptsRoutes from './routes/receipts.routes';
 import demoVisitorsRoutes from './routes/demoVisitors.routes';
 import referralsRoutes from './routes/referrals.routes';
+import pushBroadcastRoutes from './routes/pushBroadcast.routes';
 
 const adminAuthLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -110,11 +110,7 @@ export function createAdminRouter(): Router {
   );
 
   // Pushes to every user — super admin only, like Broadcasts (was open to any admin role)
-  protectedAdmin.post(
-    '/broadcast-push',
-    requireAdminRole(ADMIN_ROLE.SUPER_ADMIN),
-    adminController.broadcastPushNotification
-  );
+  protectedAdmin.use('/broadcast-push', requireAdminRole(ADMIN_ROLE.SUPER_ADMIN), pushBroadcastRoutes);
 
   router.use(protectedAdmin);
 

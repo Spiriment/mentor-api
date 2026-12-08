@@ -188,7 +188,7 @@ export class PushNotificationService {
   /**
    * Send push notifications to multiple users
    */
-  async sendToMany(input: PushNotificationData[]): Promise<void> {
+  async sendToMany(input: PushNotificationData[]): Promise<{ devices: number; delivered: number }> {
     try {
       const notifications = await this.withBadges(input);
       let devices = new Map<string, string[]>();
@@ -213,7 +213,7 @@ export class PushNotificationService {
 
       if (messages.length === 0) {
         this.logger.warn('No valid push tokens found');
-        return;
+        return { devices: 0, delivered: 0 };
       }
 
       const tickets = await this.sendMessages(messages);
@@ -228,11 +228,13 @@ export class PushNotificationService {
       }
 
       this.logger.info(`Batch push notifications sent: ${messages.length} messages`);
+      return { devices: messages.length, delivered: tickets.filter((t) => t?.status === 'ok').length };
     } catch (error) {
       this.logger.error(
         'Error in sendToMany',
         error instanceof Error ? error : new Error(String(error)),
       );
+      return { devices: 0, delivered: 0 };
     }
   }
 
