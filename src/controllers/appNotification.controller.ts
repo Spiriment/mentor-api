@@ -4,6 +4,8 @@ import { AppError } from '../common/errors';
 import { StatusCodes } from 'http-status-codes';
 import { sendSuccessResponse } from '@/common/helpers';
 import { logger } from '@/config/int-services';
+import { adminPushBroadcastService } from '@/services/adminPushBroadcast.service';
+import { PUSH_OPEN_SOURCES, PushOpenSource } from '@/database/entities/pushBroadcastOpen.entity';
 
 export class AppNotificationController {
   private notificationService = getAppNotificationService();
@@ -157,6 +159,31 @@ export class AppNotificationController {
       });
     } catch (error: any) {
       logger.error('Error deleting notification', error);
+      next(error);
+    }
+  };
+
+  /**
+   * The user opened a push sent from the admin, by tapping it or its in-app copy.
+   * POST /api/notifications/broadcast-opened { broadcastId, source: 'push' | 'in_app' }
+   * Always answers 200 so the app never shows an error for it.
+   */
+  broadcastOpened = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        throw new AppError('User not authenticated', StatusCodes.UNAUTHORIZED);
+      }
+      const broadcastId = typeof req.body?.broadcastId === 'string' ? req.body.broadcastId.trim() : '';
+      const source: PushOpenSource = PUSH_OPEN_SOURCES.includes(req.body?.source) ? req.body.source : 'push';
+      let recorded = false;
+      try {
+        recorded = await adminPushBroadcastService.recordOpen(user.id, broadcastId, source);
+      } catch (error: any) {
+        logger.warn(`Broadcast open not recorded: ${error?.message ?? error}`);
+      }
+      return sendSuccessResponse(res, { recorded });
+    } catch (error: any) {
       next(error);
     }
   };

@@ -31,6 +31,8 @@ export * from './mentorProfile.entity';
 export * from './session.entity';
 export * from './sessionReview.entity';
 export * from './sessionAssignment.entity';
+export * from './pushBroadcast.entity';
+export * from './pushBroadcastOpen.entity';
 export * from './mentorAvailability.entity';
 export * from './groupSession.entity';
 export * from './groupSessionParticipant.entity';

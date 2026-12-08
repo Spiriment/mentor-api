@@ -6,6 +6,8 @@ import { AppError } from '@/common/errors';
 import { User } from '@/database/entities/user.entity';
 import { AppNotification, AppNotificationType } from '@/database/entities/appNotification.entity';
 import { UserPushToken } from '@/database/entities/userPushToken.entity';
+import { PushBroadcast } from '@/database/entities/pushBroadcast.entity';
+import { PushBroadcastOpen, PushOpenSource } from '@/database/entities/pushBroadcastOpen.entity';
 import {
   DEFAULT_NAME_FALLBACK,
   PUSH_DESTINATIONS,
@@ -45,7 +47,16 @@ let lastSent: { key: string; at: number } | null = null;
 const messageKey = (i: PushBroadcastInput) =>
   JSON.stringify([i.title.trim(), i.body.trim(), i.audience, i.destination, i.preferenceCategory ?? null]);
 
-function pushFor(input: PushBroadcastInput, user: Pick<User, 'id' | 'firstName' | 'pushToken'>) {
+/** Sends listed in the admin history */
+const HISTORY_LIMIT = 50;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function pushFor(
+  input: PushBroadcastInput,
+  user: Pick<User, 'id' | 'firstName' | 'pushToken'>,
+  broadcastId?: string,
+) {
   const fallback = input.nameFallback?.trim() || DEFAULT_NAME_FALLBACK;
   return {
     userId: user.id,
@@ -55,6 +66,7 @@ function pushFor(input: PushBroadcastInput, user: Pick<User, 'id' | 'firstName' 
     data: {
       type: PUSH_DESTINATIONS[input.destination].type,
       broadcast: true,
+      ...(broadcastId ? { broadcastId } : {}),
       ...(input.preferenceCategory ? { category: input.preferenceCategory } : {}),
     },
   };
@@ -156,12 +168,13 @@ export class AdminPushBroadcastService {
     sendingNow = true;
     try {
       const list = await this.recipients(input);
+      const broadcastId = await this.startRecord(input, adminUserId);
       let devices = 0;
       let delivered = 0;
       let savedInApp = 0;
 
       for (let i = 0; i < list.length; i += BATCH) {
-        const batch = list.slice(i, i + BATCH).map((u) => pushFor(input, u));
+        const batch = list.slice(i, i + BATCH).map((u) => pushFor(input, u, broadcastId));
         // In-app copy first, so the icon badge sent with the push counts it
         try {
           const notifications = AppDataSource.getRepository(AppNotification);
@@ -195,19 +208,117 @@ export class AdminPushBroadcastService {
         delivered,
         savedInApp,
       };
-      logger.info('Push broadcast sent', summary);
+      if (broadcastId) {
+        try {
+          await AppDataSource.getRepository(PushBroadcast).update(broadcastId, { ...summary, completedAt: new Date() });
+        } catch (error) {
+          logger.error('Push broadcast: saving the totals failed', error instanceof Error ? error : new Error(String(error)));
+        }
+      }
+      logger.info('Push broadcast sent', { broadcastId, ...summary });
       await this.audit(adminUserId, 'admin.broadcast_push', ip, {
         title: input.title,
         body: input.body,
         audience: input.audience,
         destination: input.destination,
         preferenceCategory: input.preferenceCategory ?? null,
+        broadcastId: broadcastId ?? null,
         ...summary,
       });
-      return summary;
+      return { broadcastId: broadcastId ?? null, ...summary };
     } finally {
       sendingNow = false;
     }
+  }
+
+  /**
+   * Saves the send so taps can be counted. If that fails (e.g. the table isn't there yet)
+   * the push still goes out, just without tracking.
+   */
+  private async startRecord(input: PushBroadcastInput, adminUserId: string): Promise<string | undefined> {
+    try {
+      const repo = AppDataSource.getRepository(PushBroadcast);
+      const saved = await repo.save(
+        repo.create({
+          title: input.title.trim().slice(0, 255),
+          body: input.body.trim(),
+          audience: input.audience,
+          destination: input.destination,
+          preferenceCategory: input.preferenceCategory ?? null,
+          sentBy: adminUserId,
+        }),
+      );
+      return saved.id;
+    } catch (error) {
+      logger.error('Push broadcast: could not save it, sending without open tracking', error instanceof Error ? error : new Error(String(error)));
+      return undefined;
+    }
+  }
+
+  /**
+   * Someone opened a broadcast (from the app). Counted once per person, broadcast and source;
+   * unknown or malformed ids are ignored, so the app never gets an error for this.
+   */
+  async recordOpen(userId: string, broadcastId: string, source: PushOpenSource): Promise<boolean> {
+    if (!UUID.test(broadcastId)) return false;
+    const exists = await AppDataSource.getRepository(PushBroadcast).findOne({ where: { id: broadcastId }, select: ['id'] });
+    if (!exists) return false;
+    await AppDataSource.getRepository(PushBroadcastOpen)
+      .createQueryBuilder()
+      .insert()
+      .values({ broadcastId, userId, source })
+      .orIgnore()
+      .execute();
+    return true;
+  }
+
+  /** Recent sends with how many people opened each, newest first */
+  async history() {
+    const sends = await AppDataSource.getRepository(PushBroadcast).find({
+      order: { createdAt: 'DESC' },
+      take: HISTORY_LIMIT,
+    });
+    if (sends.length === 0) return { broadcasts: [] };
+    const ids = sends.map((b) => b.id);
+    const opens = AppDataSource.getRepository(PushBroadcastOpen);
+    const bySource: Array<{ broadcastId: string; source: string; people: string }> = await opens
+      .createQueryBuilder('o')
+      .select('o.broadcastId', 'broadcastId')
+      .addSelect('o.source', 'source')
+      .addSelect('COUNT(*)', 'people')
+      .where('o.broadcastId IN (:...ids)', { ids })
+      .groupBy('o.broadcastId')
+      .addGroupBy('o.source')
+      .getRawMany();
+    const anyway: Array<{ broadcastId: string; people: string }> = await opens
+      .createQueryBuilder('o')
+      .select('o.broadcastId', 'broadcastId')
+      .addSelect('COUNT(DISTINCT o.userId)', 'people')
+      .where('o.broadcastId IN (:...ids)', { ids })
+      .groupBy('o.broadcastId')
+      .getRawMany();
+    const count = (id: string, source: string) =>
+      Number(bySource.find((r) => r.broadcastId === id && r.source === source)?.people ?? 0);
+
+    return {
+      broadcasts: sends.map((b) => ({
+        id: b.id,
+        title: b.title,
+        body: b.body,
+        audience: b.audience,
+        destination: b.destination,
+        createdAt: b.createdAt,
+        completedAt: b.completedAt ?? null,
+        recipientsCount: b.recipientsCount,
+        mentors: b.mentors,
+        mentees: b.mentees,
+        devices: b.devices,
+        delivered: b.delivered,
+        openedFromPush: count(b.id, 'push'),
+        openedInApp: count(b.id, 'in_app'),
+        openedAny: Number(anyway.find((r) => r.broadcastId === b.id)?.people ?? 0),
+      })),
+    };
   }
 
   private async audit(adminUserId: string, action: string, ip: string | undefined, metadata: Record<string, unknown>) {

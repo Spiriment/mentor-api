@@ -69,6 +69,8 @@ import {
   UserPushToken,
   UserBlock,
   SessionAssignment,
+  PushBroadcast,
+  PushBroadcastOpen,
 } from '@/database/entities';
 
 import { ChurchPrivacyAcceptance } from '@/church-portal/entities/churchPrivacyAcceptance.entity';
@@ -170,6 +172,8 @@ export const AppDataSource = new DataSource({
     UserPushToken,
     UserBlock,
     SessionAssignment,
+    PushBroadcast,
+    PushBroadcastOpen,
   ],
   migrations: [
     process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging'

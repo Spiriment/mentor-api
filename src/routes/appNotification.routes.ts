@@ -14,6 +14,9 @@ router.get('/', controller.getNotifications);
 // GET /api/notifications/unread-count - Get unread notification count
 router.get('/unread-count', controller.getUnreadCount);
 
+// POST /api/notifications/broadcast-opened - The user opened an admin push (tap or in-app)
+router.post('/broadcast-opened', controller.broadcastOpened);
+
 // PATCH /api/notifications/read-all - Mark all notifications as read
 router.patch('/read-all', controller.markAllAsRead);
 

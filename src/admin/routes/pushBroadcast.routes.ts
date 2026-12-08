@@ -50,6 +50,14 @@ const parse = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => 
   }
 };
 
+router.get('/history', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    return sendSuccessResponse(res, await adminPushBroadcastService.history());
+  } catch (e) {
+    next(e);
+  }
+});
+
 router.post('/preview', async (req: Request, res: Response, next: NextFunction) => {
   try {
     return sendSuccessResponse(res, await adminPushBroadcastService.preview(parse(message, req.body)));
