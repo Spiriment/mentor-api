@@ -12,6 +12,12 @@ export const PUSH_DESTINATIONS = {
   notifications: { type: 'system', label: 'Notifications' },
   bible: { type: 'reengagement', label: 'Bible reading' },
   streak: { type: 'streak_reminder', label: 'Streak' },
+  /**
+   * The app's store page, to ask for a rating. Uses the existing "update available" type, which
+   * every app version opens in the store; versions with review support (Dec 2026 OTA) see
+   * review: true and open the write-a-review screen on iPhone.
+   */
+  review: { type: 'app_update', label: 'Rate the app' },
 } as const;
 export type PushDestination = keyof typeof PUSH_DESTINATIONS;
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { audienceRoles, displayFirstName, personalize, usesFirstName, wantsCategory } from './pushBroadcast';
+import { PUSH_DESTINATIONS, audienceRoles, displayFirstName, personalize, usesFirstName, wantsCategory } from './pushBroadcast';
 
 test('personalize fills in the first name', () => {
   assert.equal(personalize('{firstName}, Spiriment is back 🙏', 'Amir'), 'Amir, Spiriment is back 🙏');
@@ -47,4 +47,8 @@ test('wantsCategory respects chosen notification categories', () => {
   assert.equal(wantsCategory(['study_reminders'], 'study_reminders'), true);
   assert.equal(wantsCategory(null, 'study_reminders'), true);
   assert.equal(wantsCategory(['messages'], undefined), true);
+});
+
+test('the review destination uses the type every app version opens in the store', () => {
+  assert.equal(PUSH_DESTINATIONS.review.type, 'app_update');
 });

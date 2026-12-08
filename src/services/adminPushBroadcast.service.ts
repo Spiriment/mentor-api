@@ -67,6 +67,7 @@ function pushFor(
       type: PUSH_DESTINATIONS[input.destination].type,
       broadcast: true,
       ...(broadcastId ? { broadcastId } : {}),
+      ...(input.destination === 'review' ? { review: true } : {}),
       ...(input.preferenceCategory ? { category: input.preferenceCategory } : {}),
     },
   };
