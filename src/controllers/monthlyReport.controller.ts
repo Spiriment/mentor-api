@@ -4,14 +4,14 @@ import { sendSuccessResponse } from '@/common/helpers';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-function page(title: string, body: string, form?: { action: string }) {
+export function page(title: string, body: string, form?: { action: string; button?: string }) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><style>body{margin:0;font:16px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#F4F7F4;color:#162419}
 main{max-width:440px;margin:12vh auto;padding:28px 24px;background:#fff;border-radius:16px;border:1px solid #E1E8E2}
 h1{font-size:22px;margin:0 0 8px;color:#2F4A35}p{margin:0 0 16px;color:#46534A}
 button{font:600 16px inherit;background:#2F4A35;color:#fff;border:0;border-radius:10px;padding:12px 22px;min-height:44px;cursor:pointer}</style></head>
 <body><main><h1>${esc(title)}</h1><p>${esc(body)}</p>${
-    form ? `<form method="post" action="${esc(form.action)}"><button type="submit">Turn off monthly emails</button></form>` : ''
+    form ? `<form method="post" action="${esc(form.action)}"><button type="submit">${esc(form.button ?? 'Turn off monthly emails')}</button></form>` : ''
   }</main></body></html>`;
 }
 

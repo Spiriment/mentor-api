@@ -15,6 +15,14 @@ export class FamilyPlan extends BaseEntity {
   @Column({ name: 'parentUserId', type: 'varchar', length: 36 })
   parentUserId!: string;
 
+  /** Last month (YYYY-MM) the family report was emailed to the owner, so each month goes once */
+  @Column({ type: 'varchar', length: 7, nullable: true })
+  lastReportMonth?: string | null;
+
+  /** The owner turned the monthly family report email off */
+  @Column({ type: 'boolean', default: false })
+  reportEmailOptOut!: boolean;
+
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'parentUserId' })
   parent!: User;

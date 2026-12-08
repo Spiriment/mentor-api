@@ -27,6 +27,7 @@ import groupSessionRoutes from './groupSession.routes';
 import mentorshipRequestRoutes from './mentorshipRequest.routes';
 import pushTokenRoutes from './pushToken.routes';
 import { monthlySummaryRoutes } from './monthlySummary.routes';
+import { familyReportRoutes } from './familyReport.routes';
 import { streamRoutes } from './stream.routes';
 import { contactRoutes } from './contact.routes';
 import { demoVisitorRoutes } from './demoVisitor.routes';
@@ -190,6 +191,7 @@ const createRootRoutes = () => {
 
   // Report routes
   rootRouter.use('/api/reports/monthly', monthlySummaryRoutes);
+  rootRouter.use('/api/reports/family', familyReportRoutes);
 
   // Push token routes
   rootRouter.use('/api/users/push-token', pushTokenRoutes);

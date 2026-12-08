@@ -1,4 +1,5 @@
 import { monthlyReportService } from '@/services/monthlyReport.service';
+import { familyReportService } from '@/services/familyReport.service';
 import * as cron from "node-cron";
 import { DataSource } from "typeorm";
 import { logger, redis } from "@/config/int-services";
@@ -237,6 +238,27 @@ export class CronService {
 
       this.tasks.set("monthly-report", monthlyReportTask);
       logger.info("Monthly report cron job scheduled (hourly; 8 AM local on the 1st)");
+
+      // Hourly: each family plan owner gets the family reading report from 6 PM their time
+      // on the last day of the month (or the next morning if that was missed)
+      const familyReportTask = this.scheduleOnce("family-report", "10 * * * *",
+        async () => {
+          try {
+            await familyReportService.sendDueReports(emailService);
+          } catch (error) {
+            logger.error(
+              "Error in family report cron job:",
+              error instanceof Error ? error : new Error(String(error))
+            );
+          }
+        },
+        {
+          timezone: "UTC",
+        }
+      );
+
+      this.tasks.set("family-report", familyReportTask);
+      logger.info("Family report cron job scheduled (hourly; 6 PM local on the last day of the month)");
 
       // Schedule missed session check job - runs every 30 minutes
       const missedSessionCheckTask = this.scheduleOnce("missed-session-check", "*/30 * * * *",
@@ -624,7 +646,9 @@ export class CronService {
       case "notification-processing":
         return "* * * * * (Every minute)";
       case "monthly-report":
-        return "0 0 1 * * (1st of every month at 00:00 UTC)";
+        return "5 * * * * (Hourly; 8 AM local on the 1st)";
+      case "family-report":
+        return "10 * * * * (Hourly; 6 PM local on the last day of the month)";
       case "missed-session-check":
         return "*/30 * * * * (Every 30 minutes)";
       case "assignment-reminder":

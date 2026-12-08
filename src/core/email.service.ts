@@ -984,6 +984,25 @@ export class EmailService {
     });
   }
 
+  /** Family reading report, to the plan owner on the last day of the month */
+  public async sendFamilyReportEmail(props: {
+    to: string;
+    subject: string;
+    unsubscribeUrl: string;
+    [key: string]: unknown;
+  }): Promise<void> {
+    await this.sendEmailWithTemplate({
+      to: props.to,
+      subject: props.subject,
+      partialName: 'family-report',
+      templateData: { ...props, title: props.subject, currentYear: new Date().getFullYear() },
+      headers: {
+        'List-Unsubscribe': `<${props.unsubscribeUrl}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
+    });
+  }
+
   public async sendAssignmentReminderEmail(props: {
     to: string;
     mentorName: string;

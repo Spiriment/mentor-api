@@ -1,4 +1,5 @@
 import { AppDataSource } from '@/config/data-source';
+import { logger } from '@/config/int-services';
 import { User } from '@/database/entities/user.entity';
 import { FamilyPlan } from '@/database/entities/familyPlan.entity';
 import { FamilyMember } from '@/database/entities/familyMember.entity';
@@ -12,6 +13,8 @@ import { IsNull, In } from 'typeorm';
 import { APP_DEEP_LINK_CANCEL, APP_DEEP_LINK_SUCCESS } from '@/common/constants/appDeepLinks';
 import { TIER_ANNUAL_PRICE_EUR, TIER_PRICE_EUR } from '@/common/constants/subscriptionPricing';
 import { TRIAL_PREEMPTED_NOTE } from '@/common/constants/subscriptionNotes';
+import { familyReportService } from './familyReport.service';
+import type { FamilyReport } from '@/common/familyReport';
 
 const TIER_LABELS: Record<string, string> = {
   basic: 'Basic',
@@ -367,6 +370,16 @@ export class FamilyPlanService {
         }
       : undefined;
 
+    // The shareable report (month so far, in the owner's time zone): first names and reading only
+    let familyReport: FamilyReport | undefined;
+    if (isOwner) {
+      try {
+        familyReport = await familyReportService.buildForPlan(plan.id, parent?.timezone);
+      } catch (error) {
+        logger.warn(`Family report not built for plan ${plan.id}: ${error instanceof Error ? error.message : error}`);
+      }
+    }
+
     return {
       planId: plan.id,
       planName: plan.name,
@@ -377,6 +390,7 @@ export class FamilyPlanService {
       members: memberList,
       totalMonthlyEur: Math.round(totalMonthlyEur * 100) / 100,
       ...(familySummary ? { familySummary } : {}),
+      ...(familyReport ? { familyReport } : {}),
     };
   }
 
