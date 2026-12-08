@@ -166,7 +166,7 @@ export class EmailService {
   }
 
   public async sendEmail(options: EmailJobData): Promise<void> {
-    const attachments = withDefaultEmailAttachments(options.attachments || []);
+    const attachments = withDefaultEmailAttachments(options.attachments || [], options.compiledContent);
 
     const mailOptions = {
       from: options.from || process.env.SMTP_FROM,

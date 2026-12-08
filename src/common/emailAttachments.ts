@@ -65,16 +65,25 @@ export function getEmailIconsBaseUrl(): string {
   return `${base}/email-icons`;
 }
 
+/** Whether the email's HTML shows this embedded image (src="cid:...") */
+export function htmlUsesCid(html: string, cid: string): boolean {
+  return html.toLowerCase().includes(`cid:${cid.toLowerCase()}`);
+}
+
 /**
  * Merge default CID image attachments (logo + email icons) into an existing
  * attachments list. Skips files that are missing or already attached by cid/filename.
+ * Given the email's HTML, only images it actually shows are attached: mail apps (Gmail on
+ * Android especially) list unused embedded images as attachments under the message.
  */
 export function withDefaultEmailAttachments<T extends Record<string, any>>(
-  existing: T[] = []
+  existing: T[] = [],
+  html?: string
 ): Array<T | EmailCidAttachment> {
   const attachments: Array<T | EmailCidAttachment> = [...existing];
 
   for (const asset of EMBEDDED_ASSETS) {
+    if (typeof html === 'string' && !htmlUsesCid(html, asset.cid)) continue;
     const filePath = resolveAssetPath(asset.relativePath);
     if (!filePath) {
       continue;

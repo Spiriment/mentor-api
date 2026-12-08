@@ -49,7 +49,7 @@ export class EmailWorker {
 
   private async sendMail(job: Job): Promise<void> {
     const { to, subject, compiledContent } = job.data;
-    const attachments = withDefaultEmailAttachments();
+    const attachments = withDefaultEmailAttachments([], compiledContent);
 
     const mailOptions = {
       from: process.env.SMTP_FROM,
