@@ -22,6 +22,7 @@ export class AdminUserController {
           | 'all'
           | undefined,
         onboarding: q.onboarding as 'complete' | 'incomplete' | 'all' | undefined,
+        subscription: q.subscription as 'paid' | 'all' | undefined,
         country: q.country,
         churchSearch: q.churchSearch,
       });

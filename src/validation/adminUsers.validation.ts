@@ -7,6 +7,8 @@ export const adminUserListQuerySchema = z.object({
   search: z.string().max(200).optional(),
   role: z.enum(['mentee', 'mentor', 'inactive', 'incomplete', 'all']).optional(),
   onboarding: z.enum(['complete', 'incomplete', 'all']).optional(),
+  /** paid = actually paying (no admin grants, trials, promo/test codes, church-billed or family members) */
+  subscription: z.enum(['paid', 'all']).optional(),
   country: z.string().max(120).optional(),
   churchSearch: z.string().max(200).optional(),
 });

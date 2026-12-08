@@ -23,6 +23,7 @@ import {
 import { EmailService } from '@/core/email.service';
 import { adminSessionService } from './adminSession.service';
 import { adminQuizService } from './adminQuiz.service';
+import { applyTruePayingFilters } from '@/common/constants/subscriptionMetrics';
 
 let emailSingleton: EmailService | null = null;
 function adminEmail(): EmailService {
@@ -30,6 +31,19 @@ function adminEmail(): EmailService {
     emailSingleton = new EmailService(null);
   }
   return emailSingleton;
+}
+
+/**
+ * People who actually pay: the same rule as revenue (active / past_due paid tier, no admin grants,
+ * internal test codes, church-billed plans or sandbox purchases), and not family-plan members,
+ * whose plan the owner pays for.
+ */
+async function payingUserIds(): Promise<string[]> {
+  const qb = AppDataSource.getRepository(UserSubscription).createQueryBuilder('s').select('s.userId', 'userId');
+  applyTruePayingFilters(qb, 's');
+  qb.andWhere("(s.externalProvider IS NULL OR s.externalProvider <> 'stripe_family')");
+  const rows: Array<{ userId: string }> = await qb.getRawMany();
+  return [...new Set(rows.map((r) => r.userId))];
 }
 
 const DEFAULT_PAGE = 1;
@@ -43,6 +57,7 @@ export class AdminUserService {
     search?: string;
     role?: 'mentee' | 'mentor' | 'inactive' | 'incomplete' | 'all';
     onboarding?: 'complete' | 'incomplete' | 'all';
+    subscription?: 'paid' | 'all';
     country?: string;
     churchSearch?: string;
   }) {
@@ -72,6 +87,13 @@ export class AdminUserService {
       qb.andWhere('user.isOnboardingComplete = :onboardingComplete', {
         onboardingComplete: true,
       });
+    }
+
+    if (params.subscription === 'paid') {
+      // Looked up on its own (no join: users.id and user_subscriptions.userId differ in collation on prod)
+      const payingIds = await payingUserIds();
+      if (payingIds.length === 0) qb.andWhere('1 = 0');
+      else qb.andWhere('user.id IN (:...payingIds)', { payingIds });
     }
 
     if (params.country) {
