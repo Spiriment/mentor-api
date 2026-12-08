@@ -1,5 +1,6 @@
 import { monthlyReportService } from '@/services/monthlyReport.service';
 import { familyReportService } from '@/services/familyReport.service';
+import { sessionCallTimeService } from '@/services/sessionCallTime.service';
 import * as cron from "node-cron";
 import { DataSource } from "typeorm";
 import { logger, redis } from "@/config/int-services";
@@ -258,6 +259,24 @@ export class CronService {
       );
 
       this.tasks.set("family-report", familyReportTask);
+
+      // Every 30 minutes: save how long each closed session's call really lasted (from Stream)
+      const sessionCallTimeTask = this.scheduleOnce("session-call-time", "20,50 * * * *",
+        async () => {
+          try {
+            await sessionCallTimeService.recordDue();
+          } catch (error) {
+            logger.error(
+              "Error in session call time cron job:",
+              error instanceof Error ? error : new Error(String(error))
+            );
+          }
+        },
+        {
+          timezone: "UTC",
+        }
+      );
+      this.tasks.set("session-call-time", sessionCallTimeTask);
       logger.info("Family report cron job scheduled (hourly; 6 PM local on the last day of the month)");
 
       // Schedule missed session check job - runs every 30 minutes
@@ -647,6 +666,8 @@ export class CronService {
         return "* * * * * (Every minute)";
       case "monthly-report":
         return "5 * * * * (Hourly; 8 AM local on the 1st)";
+      case "session-call-time":
+        return "20,50 * * * * (Every 30 minutes)";
       case "family-report":
         return "10 * * * * (Hourly; 6 PM local on the last day of the month)";
       case "missed-session-check":

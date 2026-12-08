@@ -47,6 +47,8 @@ export interface ParticipantHealth {
   avgLatencyMs: number | null;
   firstJoinedAt: string | null;
   lastLeftAt: string | null;
+  /** Time in the call, adding up every join (overlapping joins on two devices counted once) */
+  secondsOnCall: number | null;
 }
 
 export interface CallSessionHealth {
@@ -56,6 +58,8 @@ export interface CallSessionHealth {
   durationSeconds: number | null;
   qualityScore: number | null;
   participants: ParticipantHealth[];
+  /** Time the mentor and mentee were both in the call (null unless both joined) */
+  togetherSeconds: number | null;
   warnings: string[];
 }
 
@@ -70,6 +74,34 @@ const iso = (d?: string | Date): string | null => {
 
 const label = (p: ParticipantHealth) =>
   p.role === 'other' ? p.name || p.userId.slice(0, 8) : `${p.role === 'mentor' ? 'Mentor' : 'Mentee'} (${p.name || p.userId.slice(0, 8)})`;
+
+type Interval = [number, number];
+
+/** A person's joins as time intervals (ms), merged so overlapping joins count once */
+export function joinIntervals(sessions: RawParticipantSession[]): Interval[] {
+  const raw = sessions
+    .map((s) => [s.started_at ? new Date(s.started_at).getTime() : NaN, s.ended_at ? new Date(s.ended_at).getTime() : NaN] as Interval)
+    .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a)
+    .sort((x, y) => x[0] - y[0]);
+  const merged: Interval[] = [];
+  for (const [a, b] of raw) {
+    const last = merged[merged.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  return merged;
+}
+
+const totalSeconds = (intervals: Interval[]) => Math.round(intervals.reduce((sum, [a, b]) => sum + (b - a), 0) / 1000);
+
+/** Seconds two people's merged intervals overlap */
+export function overlapSeconds(a: Interval[], b: Interval[]): number {
+  let ms = 0;
+  for (const [a1, a2] of a) {
+    for (const [b1, b2] of b) ms += Math.max(0, Math.min(a2, b2) - Math.max(a1, b1));
+  }
+  return Math.round(ms / 1000);
+}
 
 export function summarizeCallSession(
   input: CallSessionInput,
@@ -95,8 +127,17 @@ export function summarizeCallSession(
       avgLatencyMs: lat.length ? Math.round(lat.reduce((a, b) => a + b, 0) / lat.length) : null,
       firstJoinedAt: starts[0] ?? null,
       lastLeftAt: ends[ends.length - 1] ?? null,
+      secondsOnCall: sessions.length ? totalSeconds(joinIntervals(sessions)) : null,
     };
   });
+
+  const intervalsOf = (id?: string) => {
+    const p = id ? input.participants.find((x) => x.user_id === id) : undefined;
+    return p ? joinIntervals(p.sessions ?? []) : null;
+  };
+  const mentorTime = intervalsOf(roles.mentorId);
+  const menteeTime = intervalsOf(roles.menteeId);
+  const togetherSeconds = mentorTime && menteeTime ? overlapSeconds(mentorTime, menteeTime) : null;
 
   const warnings: string[] = [];
   for (const p of participants) {
@@ -119,6 +160,24 @@ export function summarizeCallSession(
     durationSeconds: typeof input.durationSeconds === 'number' ? input.durationSeconds : null,
     qualityScore: typeof input.qualityScore === 'number' ? input.qualityScore : null,
     participants,
+    togetherSeconds,
     warnings,
   };
 }
+
+/**
+ * Totals across every stretch of one session's call (rejoining after everyone left starts a
+ * new Stream call session). Someone who never joined counts as 0; no call at all is all zeros.
+ */
+export function callTimeTotals(calls: CallSessionHealth[]): { together: number; mentor: number; mentee: number } {
+  const sum = (pick: (c: CallSessionHealth) => number | null | undefined) =>
+    calls.reduce((total, c) => total + (pick(c) ?? 0), 0);
+  return {
+    together: sum((c) => c.togetherSeconds),
+    mentor: sum((c) => c.participants.find((p) => p.role === 'mentor')?.secondsOnCall),
+    mentee: sum((c) => c.participants.find((p) => p.role === 'mentee')?.secondsOnCall),
+  };
+}
+
+/** A completed session whose two people were together for less than this is flagged as short */
+export const SHORT_CALL_SECONDS = 10 * 60;

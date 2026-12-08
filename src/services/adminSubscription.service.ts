@@ -37,9 +37,11 @@ export function isManuallyAssignedSubscription(row: Pick<UserSubscription, 'exte
 }
 
 export function getSubscriptionAssignmentSource(
-  row: Pick<UserSubscription, 'externalProvider' | 'notes'>
-): 'admin_manual' | 'promo_comp' | 'stripe' | 'app_store' | 'family_plan' | 'church' | 'unknown' {
+  row: Pick<UserSubscription, 'externalProvider' | 'notes'> & Partial<Pick<UserSubscription, 'status'>>
+): 'admin_manual' | 'promo_comp' | 'stripe' | 'app_store' | 'family_plan' | 'church' | 'free_trial' | 'unknown' {
   if (isManuallyAssignedSubscription(row)) return 'admin_manual';
+  // The app's own 7-day Premium trial: no store or payment behind it (store trials keep their store)
+  if (!row.externalProvider && row.status === 'trialing') return 'free_trial';
   if (row.externalProvider === 'internal_test') return 'promo_comp';
   if (row.externalProvider === 'stripe') return 'stripe';
   if (row.externalProvider === 'revenuecat') return 'app_store';

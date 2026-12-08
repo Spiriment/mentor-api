@@ -95,6 +95,20 @@ export class Session {
   @Column({ type: 'datetime', nullable: true })
   endedAt?: Date;
 
+  /** Real time on the video call, from Stream, saved after the session closes (null until then) */
+  @Column({ type: 'int', nullable: true })
+  callTogetherSeconds?: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  callMentorSeconds?: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  callMenteeSeconds?: number | null;
+
+  /** When the call time above was read from Stream (null: not read yet) */
+  @Column({ type: 'datetime', nullable: true })
+  callTimeCheckedAt?: Date | null;
+
   @Column({ type: 'text', nullable: true })
   title?: string;
 

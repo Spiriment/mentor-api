@@ -3,6 +3,7 @@ import { Session, SESSION_STATUS } from '@/database/entities/session.entity';
 import { User } from '@/database/entities/user.entity';
 import { AppError, Logger } from '@/common';
 import { Brackets } from 'typeorm';
+import { SHORT_CALL_SECONDS } from '@/common/callHealth';
 
 const DEFAULT_PAGE = 1;
 const MAX_LIMIT = 100;
@@ -21,6 +22,12 @@ export type SessionOutcomeStats = {
   noShowRatePct: number | null;
   /** completed + no_show */
   decidedOutcomes: number;
+  /** Completed sessions whose real call time has been read from Stream */
+  callTimeMeasured: number;
+  /** ...of which the two were together for under 10 minutes */
+  shortCalls: number;
+  /** Average time together across measured completed sessions (seconds); null if none */
+  avgTogetherSeconds: number | null;
 };
 
 function ratePct(numerator: number, denominator: number): number | null {
@@ -40,6 +47,9 @@ function emptyOutcomeStats(): SessionOutcomeStats {
     completionRatePct: null,
     noShowRatePct: null,
     decidedOutcomes: 0,
+    callTimeMeasured: 0,
+    shortCalls: 0,
+    avgTogetherSeconds: null,
   };
 }
 
@@ -66,6 +76,9 @@ function buildOutcomeStats(counts: Record<string, number>): SessionOutcomeStats 
     decidedOutcomes,
     completionRatePct: ratePct(completed, decidedOutcomes),
     noShowRatePct: ratePct(noShow, decidedOutcomes),
+    callTimeMeasured: 0,
+    shortCalls: 0,
+    avgTogetherSeconds: null,
   };
 }
 
@@ -131,7 +144,36 @@ export class AdminSessionService {
     for (const r of rows) {
       counts[r.status] = parseInt(r.cnt, 10);
     }
-    return buildOutcomeStats(counts);
+    return { ...buildOutcomeStats(counts), ...(await this.callTimeStats(params)) };
+  }
+
+  /** Real call time of completed sessions (read from Stream after they close) */
+  private async callTimeStats(params?: { mentorId?: string; menteeId?: string; since?: Date }) {
+    const none = { callTimeMeasured: 0, shortCalls: 0, avgTogetherSeconds: null as number | null };
+    try {
+      const qb = AppDataSource.getRepository(Session)
+        .createQueryBuilder('s')
+        .select('COUNT(*)', 'measured')
+        .addSelect('SUM(CASE WHEN s.callTogetherSeconds < :short THEN 1 ELSE 0 END)', 'short')
+        .addSelect('AVG(s.callTogetherSeconds)', 'avg')
+        .where('s.status = :completed', { completed: SESSION_STATUS.COMPLETED })
+        .andWhere('s.callTimeCheckedAt IS NOT NULL')
+        .setParameter('short', SHORT_CALL_SECONDS);
+      if (params?.mentorId) qb.andWhere('s.mentorId = :mentorId', { mentorId: params.mentorId });
+      if (params?.menteeId) qb.andWhere('s.menteeId = :menteeId', { menteeId: params.menteeId });
+      if (params?.since) qb.andWhere('s.scheduledAt >= :since', { since: params.since });
+      const row = await qb.getRawOne<{ measured: string; short: string | null; avg: string | null }>();
+      const measured = parseInt(row?.measured ?? '0', 10);
+      return {
+        callTimeMeasured: measured,
+        shortCalls: parseInt(row?.short ?? '0', 10) || 0,
+        avgTogetherSeconds: measured && row?.avg != null ? Math.round(Number(row.avg)) : null,
+      };
+    } catch (error) {
+      // e.g. before the SessionCallTime migration has run
+      this.logger.warn('Call time stats unavailable', { error: String(error) });
+      return none;
+    }
   }
 
   /** Highest no-show rates among mentors or mentees (min decided outcomes). */
@@ -341,6 +383,11 @@ export class AdminSessionService {
       scheduledAt: s.scheduledAt,
       startedAt: s.startedAt ?? null,
       endedAt: s.endedAt ?? null,
+      // Real time on the video call (null until read from Stream after the session closes)
+      callTogetherSeconds: s.callTogetherSeconds ?? null,
+      callMentorSeconds: s.callMentorSeconds ?? null,
+      callMenteeSeconds: s.callMenteeSeconds ?? null,
+      callTimeCheckedAt: s.callTimeCheckedAt ?? null,
       createdAt: s.createdAt,
       mentor: mentor
         ? {
