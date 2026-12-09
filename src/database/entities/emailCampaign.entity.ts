@@ -16,6 +16,13 @@ export enum EmailCampaignAudienceType {
   EXCEL_LIST = 'excel_list',
 }
 
+/** Mailboxes that exist on mail.spiriment.com and may send broadcasts (the SMTP server rejects any other sender). */
+export const BROADCAST_SENDERS = ['noreply@spiriment.com', 'hello@spiriment.com'] as const;
+export type BroadcastSender = (typeof BROADCAST_SENDERS)[number];
+
+export const BROADCAST_LAYOUTS = ['branded', 'plain'] as const;
+export type BroadcastLayout = (typeof BROADCAST_LAYOUTS)[number];
+
 export type EmailCampaignAudienceConfig = {
   role?: 'mentor' | 'mentee' | 'all';
   emails?: string[];
@@ -66,6 +73,13 @@ export class EmailCampaign extends BaseEntity {
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   replyTo?: string | null;
+
+  /** Null: send from SMTP_FROM (noreply@). */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  fromEmail?: string | null;
+
+  @Column({ type: 'varchar', length: 16, default: 'branded' })
+  layout!: BroadcastLayout;
 
   @Column({ type: 'boolean', default: false })
   isTemplate!: boolean;

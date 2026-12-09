@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  BROADCAST_LAYOUTS,
+  BROADCAST_SENDERS,
   EmailCampaignAudienceType,
   EmailCampaignStatus,
 } from '@/database/entities/emailCampaign.entity';
@@ -28,6 +30,8 @@ export const adminBroadcastCreateBodySchema = z.object({
     })
     .optional(),
   replyTo: z.string().email().optional(),
+  fromEmail: z.enum(BROADCAST_SENDERS).optional().nullable(),
+  layout: z.enum(BROADCAST_LAYOUTS).optional(),
   scheduledAt: z.string().min(1).optional().nullable(),
 });
 

@@ -4,6 +4,8 @@ export interface EmailJobData {
   to: string;
   subject: string;
   compiledContent?: string;
+  /** Plain-text alternative part (helps inbox placement). */
+  text?: string;
   attachments?: Attachment[];
   from?: string;
   replyTo?: string;

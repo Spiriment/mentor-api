@@ -9,6 +9,7 @@ import {
   EmailCampaignAudienceType,
   EmailCampaignStatus,
   EmailCampaignAudienceConfig,
+  BroadcastLayout,
 } from '@/database/entities/emailCampaign.entity';
 import {
   EmailCampaignRecipient,
@@ -38,6 +39,8 @@ export type CreateCampaignInput = {
   audienceType: EmailCampaignAudienceType;
   audienceConfig?: EmailCampaignAudienceConfig;
   replyTo?: string;
+  fromEmail?: string | null;
+  layout?: BroadcastLayout;
   scheduledAt?: string | null;
 };
 
@@ -91,6 +94,8 @@ export class AdminBroadcastService {
       audienceType: input.audienceType,
       audienceConfig: input.audienceConfig ?? {},
       replyTo: input.replyTo?.trim() || 'info@spiriment.com',
+      fromEmail: input.fromEmail ?? null,
+      layout: input.layout ?? 'branded',
       status: input.scheduledAt
         ? EmailCampaignStatus.SCHEDULED
         : EmailCampaignStatus.DRAFT,
@@ -133,6 +138,8 @@ export class AdminBroadcastService {
     if (input.replyTo !== undefined) {
       campaign.replyTo = input.replyTo.trim() || 'info@spiriment.com';
     }
+    if (input.fromEmail !== undefined) campaign.fromEmail = input.fromEmail;
+    if (input.layout !== undefined) campaign.layout = input.layout;
     if (input.scheduledAt !== undefined) {
       campaign.scheduledAt = input.scheduledAt
         ? new Date(input.scheduledAt)
@@ -461,6 +468,8 @@ export class AdminBroadcastService {
       audienceType: source.audienceType,
       audienceConfig: source.audienceConfig,
       replyTo: source.replyTo,
+      fromEmail: source.fromEmail,
+      layout: source.layout,
       status: EmailCampaignStatus.DRAFT,
       createdByAdminId: adminUserId,
       isTemplate: false,
@@ -484,6 +493,8 @@ export class AdminBroadcastService {
       audienceType: campaign.audienceType,
       audienceConfig: campaign.audienceConfig,
       replyTo: campaign.replyTo,
+      fromEmail: campaign.fromEmail,
+      layout: campaign.layout,
       status: EmailCampaignStatus.DRAFT,
       createdByAdminId: adminUserId,
       isTemplate: true,
@@ -603,6 +614,8 @@ export class AdminBroadcastService {
       firstName: user?.firstName ?? undefined,
       unsubscribeUrl: this.generateUnsubscribeUrl(email),
       replyTo: campaign.replyTo ?? 'info@spiriment.com',
+      from: campaign.fromEmail ?? undefined,
+      layout: campaign.layout,
     });
 
     await adminAuditService.log({
@@ -809,6 +822,8 @@ export class AdminBroadcastService {
               firstName: recipient.firstName ?? undefined,
               unsubscribeUrl,
               replyTo: campaign.replyTo ?? 'info@spiriment.com',
+              from: campaign.fromEmail ?? undefined,
+              layout: campaign.layout,
             });
 
             recipient.status = EmailCampaignRecipientStatus.SENT;
@@ -865,6 +880,8 @@ export class AdminBroadcastService {
       sentCount: campaign.sentCount,
       failedCount: campaign.failedCount,
       replyTo: campaign.replyTo,
+      fromEmail: campaign.fromEmail ?? null,
+      layout: campaign.layout ?? 'branded',
       isTemplate: campaign.isTemplate,
       templateName: campaign.templateName,
       createdAt: campaign.createdAt.toISOString(),

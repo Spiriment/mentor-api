@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+</head>
+<body style="margin:0;padding:16px;background:#ffffff;">
+<div style="max-width:600px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#222222;">
+<p>Hi {{#if firstName}}{{firstName}}{{else}}there{{/if}},</p>
+{{{htmlContent}}}
+{{#if unsubscribeUrl}}
+<p style="margin-top:32px;font-size:12px;color:#888888;">Don't want these emails? <a href="{{unsubscribeUrl}}" style="color:#888888;">Unsubscribe</a></p>
+{{/if}}
+</div>
+</body>
+</html>

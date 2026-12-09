@@ -9,6 +9,7 @@ import { DynamicEmailOptions } from '../common/types/email.types';
 import { QueueService } from './queue.service';
 import { EmailJobData } from '../queue/types';
 import { withDefaultEmailAttachments } from '../common/emailAttachments';
+import { htmlToPlainText } from '../common/broadcastHtml.util';
 import { getEmailTemplateIconContext } from '../common/emailSocialIcons';
 import {
   APP_EMAIL_OPEN_BROWSE_MENTORS,
@@ -173,6 +174,7 @@ export class EmailService {
       to: options.to,
       subject: options.subject,
       html: options.compiledContent,
+      ...(options.text ? { text: options.text } : {}),
       attachments,
       ...(options.replyTo ? { replyTo: options.replyTo } : {}),
       ...(options.headers ? { headers: options.headers } : {}),
@@ -1117,7 +1119,12 @@ export class EmailService {
     });
   }
 
-  /** Rich HTML broadcast from admin campaigns (From: info@spiriment.com via SMTP_FROM). */
+  /**
+   * Admin campaign broadcast.
+   * - layout 'branded' (default): logo + footer template.
+   * - layout 'plain': a simple letter with no logo or colours; Gmail puts these in Primary more often.
+   * From: props.from (a BROADCAST_SENDERS mailbox) or SMTP_FROM.
+   */
   public async sendBroadcastCampaignEmail(props: {
     to: string;
     subject: string;
@@ -1125,6 +1132,8 @@ export class EmailService {
     firstName?: string;
     unsubscribeUrl?: string;
     replyTo?: string;
+    from?: string;
+    layout?: 'branded' | 'plain';
   }): Promise<void> {
     const spirimentInfo = 'info@spiriment.com';
     const content = this.generateEmailContent(
@@ -1134,15 +1143,27 @@ export class EmailService {
         firstName: props.firstName,
         unsubscribeUrl: props.unsubscribeUrl,
       },
-      'broadcast'
+      props.layout === 'plain' ? 'broadcast-plain' : 'broadcast'
     );
+
+    const fromAddress = props.from?.trim() || process.env.SMTP_FROM || spirimentInfo;
+    const from = props.from?.trim() ? `"Spiriment" <${fromAddress}>` : fromAddress;
 
     await this.sendEmail({
       to: props.to,
       subject: props.subject,
       compiledContent: content,
-      from: process.env.SMTP_FROM || spirimentInfo,
+      text: htmlToPlainText(content),
+      from,
       replyTo: props.replyTo?.trim() || spirimentInfo,
+      ...(props.unsubscribeUrl
+        ? {
+            headers: {
+              'List-Unsubscribe': `<${props.unsubscribeUrl}>`,
+              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            },
+          }
+        : {}),
     });
   }
 }
