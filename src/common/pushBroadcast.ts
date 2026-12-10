@@ -18,6 +18,11 @@ export const PUSH_DESTINATIONS = {
    * review: true and open the write-a-review screen on iPhone.
    */
   review: { type: 'app_update', label: 'Rate the app' },
+  /**
+   * The Christmas countdown screen (Dec 2026). Needs the Dec 2026 countdown OTA; older app
+   * versions don't know the type and open Notifications instead.
+   */
+  christmas: { type: 'christmas_countdown', label: 'Christmas countdown' },
 } as const;
 export type PushDestination = keyof typeof PUSH_DESTINATIONS;
 
