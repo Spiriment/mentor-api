@@ -23,6 +23,11 @@ export const PUSH_DESTINATIONS = {
    * versions don't know the type and open Notifications instead.
    */
   christmas: { type: 'christmas_countdown', label: 'Christmas countdown' },
+  /**
+   * The "21 Days in the Word" challenge screen (Jan 2027). Needs the challenge OTA; older app
+   * versions don't know the type and open Notifications instead.
+   */
+  challenge: { type: 'word_challenge', label: '21 Days in the Word' },
 } as const;
 export type PushDestination = keyof typeof PUSH_DESTINATIONS;
 
