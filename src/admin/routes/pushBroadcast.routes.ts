@@ -50,9 +50,19 @@ const parse = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => 
   }
 };
 
-router.get('/history', async (_req: Request, res: Response, next: NextFunction) => {
+router.get('/history', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    return sendSuccessResponse(res, await adminPushBroadcastService.history());
+    const page = Number(req.query.page) || 1;
+    const pageSize = Number(req.query.pageSize) || undefined;
+    return sendSuccessResponse(res, await adminPushBroadcastService.history(page, pageSize));
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/history/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    return sendSuccessResponse(res, await adminPushBroadcastService.details(req.params.id));
   } catch (e) {
     next(e);
   }

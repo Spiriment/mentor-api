@@ -8,6 +8,7 @@ import { AppNotification, AppNotificationType } from '@/database/entities/appNot
 import { UserPushToken } from '@/database/entities/userPushToken.entity';
 import { PushBroadcast } from '@/database/entities/pushBroadcast.entity';
 import { PushBroadcastOpen, PushOpenSource } from '@/database/entities/pushBroadcastOpen.entity';
+import { AdminUser } from '@/database/entities/adminUser.entity';
 import {
   DEFAULT_NAME_FALLBACK,
   PUSH_DESTINATIONS,
@@ -47,8 +48,11 @@ let lastSent: { key: string; at: number } | null = null;
 const messageKey = (i: PushBroadcastInput) =>
   JSON.stringify([i.title.trim(), i.body.trim(), i.audience, i.destination, i.preferenceCategory ?? null]);
 
-/** Sends listed in the admin history */
-const HISTORY_LIMIT = 50;
+/** Sends per page in the admin history */
+const HISTORY_PAGE_SIZE = 10;
+const HISTORY_MAX_PAGE_SIZE = 50;
+/** People listed in one send's details */
+const DETAILS_MAX_OPENS = 2000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -273,13 +277,76 @@ export class AdminPushBroadcastService {
     return true;
   }
 
-  /** Recent sends with how many people opened each, newest first */
-  async history() {
-    const sends = await AppDataSource.getRepository(PushBroadcast).find({
+  /** Sends, newest first, a page at a time, with how many people opened each */
+  async history(page = 1, pageSize = HISTORY_PAGE_SIZE) {
+    const size = Math.min(Math.max(Math.floor(pageSize) || HISTORY_PAGE_SIZE, 1), HISTORY_MAX_PAGE_SIZE);
+    const [sends, total] = await AppDataSource.getRepository(PushBroadcast).findAndCount({
       order: { createdAt: 'DESC' },
-      take: HISTORY_LIMIT,
+      skip: (Math.max(Math.floor(page) || 1, 1) - 1) * size,
+      take: size,
     });
-    if (sends.length === 0) return { broadcasts: [] };
+    return {
+      broadcasts: await this.withOpenCounts(sends),
+      total,
+      page: Math.max(Math.floor(page) || 1, 1),
+      pageSize: size,
+    };
+  }
+
+  /** One send in full, with everyone who opened it (how, and when) */
+  async details(id: string) {
+    if (!UUID.test(id)) throw new AppError('Push not found', StatusCodes.NOT_FOUND);
+    const b = await AppDataSource.getRepository(PushBroadcast).findOne({ where: { id } });
+    if (!b) throw new AppError('Push not found', StatusCodes.NOT_FOUND);
+    const [summary] = await this.withOpenCounts([b]);
+
+    const opens = await AppDataSource.getRepository(PushBroadcastOpen).find({
+      where: { broadcastId: id },
+      order: { openedAt: 'ASC' },
+      take: DETAILS_MAX_OPENS,
+    });
+    const userIds = [...new Set(opens.map((o) => o.userId))];
+    const users = userIds.length
+      ? await this.users().find({
+          where: { id: In(userIds) },
+          select: ['id', 'firstName', 'lastName', 'email', 'role'],
+        })
+      : [];
+    const people = userIds.map((userId) => {
+      const u = users.find((x) => x.id === userId);
+      const mine = opens.filter((o) => o.userId === userId);
+      const at = (source: PushOpenSource) => mine.find((o) => o.source === source)?.openedAt ?? null;
+      return {
+        userId,
+        name: u ? [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || null : null,
+        email: u?.email ?? null,
+        role: u?.role ?? null,
+        tappedPushAt: at('push'),
+        openedInAppAt: at('in_app'),
+      };
+    });
+
+    let sentByName: string | null = null;
+    if (b.sentBy) {
+      const admin = await AppDataSource.getRepository(AdminUser).findOne({
+        where: { id: b.sentBy },
+        select: ['id', 'firstName', 'lastName', 'email'],
+      });
+      sentByName = admin ? [admin.firstName, admin.lastName].filter(Boolean).join(' ').trim() || admin.email : null;
+    }
+
+    return {
+      ...summary,
+      preferenceCategory: b.preferenceCategory ?? null,
+      savedInApp: b.savedInApp,
+      sentByName,
+      people,
+    };
+  }
+
+  /** Adds open counts (tapped the push, opened in app, either) to each send */
+  private async withOpenCounts(sends: PushBroadcast[]) {
+    if (sends.length === 0) return [];
     const ids = sends.map((b) => b.id);
     const opens = AppDataSource.getRepository(PushBroadcastOpen);
     const bySource: Array<{ broadcastId: string; source: string; people: string }> = await opens
@@ -301,25 +368,23 @@ export class AdminPushBroadcastService {
     const count = (id: string, source: string) =>
       Number(bySource.find((r) => r.broadcastId === id && r.source === source)?.people ?? 0);
 
-    return {
-      broadcasts: sends.map((b) => ({
-        id: b.id,
-        title: b.title,
-        body: b.body,
-        audience: b.audience,
-        destination: b.destination,
-        createdAt: b.createdAt,
-        completedAt: b.completedAt ?? null,
-        recipientsCount: b.recipientsCount,
-        mentors: b.mentors,
-        mentees: b.mentees,
-        devices: b.devices,
-        delivered: b.delivered,
-        openedFromPush: count(b.id, 'push'),
-        openedInApp: count(b.id, 'in_app'),
-        openedAny: Number(anyway.find((r) => r.broadcastId === b.id)?.people ?? 0),
-      })),
-    };
+    return sends.map((b) => ({
+      id: b.id,
+      title: b.title,
+      body: b.body,
+      audience: b.audience,
+      destination: b.destination,
+      createdAt: b.createdAt,
+      completedAt: b.completedAt ?? null,
+      recipientsCount: b.recipientsCount,
+      mentors: b.mentors,
+      mentees: b.mentees,
+      devices: b.devices,
+      delivered: b.delivered,
+      openedFromPush: count(b.id, 'push'),
+      openedInApp: count(b.id, 'in_app'),
+      openedAny: Number(anyway.find((r) => r.broadcastId === b.id)?.people ?? 0),
+    }));
   }
 
   private async audit(adminUserId: string, action: string, ip: string | undefined, metadata: Record<string, unknown>) {
