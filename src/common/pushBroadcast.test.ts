@@ -52,3 +52,12 @@ test('wantsCategory respects chosen notification categories', () => {
 test('the review destination uses the type every app version opens in the store', () => {
   assert.equal(PUSH_DESTINATIONS.review.type, 'app_update');
 });
+
+test('placeholder names get the fallback, real names do not', () => {
+  for (const name of ['New', ' new ', 'User', 'New User', 'new mentee', 'Mentor']) {
+    assert.equal(personalize('{firstName}, Day 9 is open', name), 'Friend, Day 9 is open');
+  }
+  assert.equal(displayFirstName('Newton'), 'Newton');
+  assert.equal(displayFirstName('Tester'), 'Tester');
+  assert.equal(displayFirstName('New Hope'), 'New');
+});

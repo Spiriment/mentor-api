@@ -43,9 +43,13 @@ const FIRST_NAME = /\{\s*first\s*_?\s*name\s*\}/gi;
 
 export const usesFirstName = (text: string) => new RegExp(FIRST_NAME.source, 'i').test(text);
 
+/** Not real names: accounts saved as "New", "User", "New Mentee" and the like get the fallback */
+const PLACEHOLDER_NAME = /^(new|(new\s+)?(user|mentee|mentor))$/i;
+
 /** The name as people go by it: first word of firstName, or the fallback ("friend") */
 export function displayFirstName(firstName: string | null | undefined, fallback = DEFAULT_NAME_FALLBACK): string {
-  const first = (firstName ?? '').trim().split(/\s+/)[0] ?? '';
+  const full = (firstName ?? '').trim();
+  const first = PLACEHOLDER_NAME.test(full) ? '' : full.split(/\s+/)[0] ?? '';
   return first || fallback.trim() || DEFAULT_NAME_FALLBACK;
 }
 
