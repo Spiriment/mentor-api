@@ -7,6 +7,7 @@ import { Logger } from '@/common';
 import { AppError } from '@/common/errors';
 import { StatusCodes } from 'http-status-codes';
 import { formatUserName } from './emailHelper';
+import { ACCOUNT_STATUS } from '@/common/constants/options';
 
 export interface DashboardData {
   todaysSessions: Array<{
@@ -115,6 +116,13 @@ export class MentorService {
         allMenteeProfiles.map((p) => [p.userId, p.profileImage])
       );
 
+      // Deleted accounts stay in session history but not among "my mentees"
+      const deletedMenteeIds = new Set(
+        allSessions
+          .filter((s) => s.mentee?.accountStatus === ACCOUNT_STATUS.DELETED)
+          .map((s) => s.menteeId)
+      );
+
       // Extract unique mentees with their last session
       const menteeMap = new Map<string, any>();
       allSessions.forEach((session) => {
@@ -132,6 +140,7 @@ export class MentorService {
 
       // Get recent mentees (last 5, sorted by last session)
       const recentMentees = Array.from(menteeMap.values())
+        .filter((m) => !deletedMenteeIds.has(m.id))
         .sort((a, b) => {
           const dateA = a.lastSessionAt
             ? new Date(a.lastSessionAt).getTime()
@@ -144,12 +153,13 @@ export class MentorService {
         .slice(0, 5);
 
       // Get count of accepted mentees
-      const totalMentees = await this.mentorshipRequestRepository.count({
-        where: {
-          mentorId,
-          status: MENTORSHIP_REQUEST_STATUS.ACCEPTED,
-        },
-      });
+      const totalMentees = await this.mentorshipRequestRepository
+        .createQueryBuilder('request')
+        .innerJoin('request.mentee', 'mentee')
+        .where('request.mentorId = :mentorId', { mentorId })
+        .andWhere('request.status = :accepted', { accepted: MENTORSHIP_REQUEST_STATUS.ACCEPTED })
+        .andWhere('mentee.accountStatus != :deleted', { deleted: ACCOUNT_STATUS.DELETED })
+        .getCount();
 
       const activeSessions = await this.sessionRepository.count({
         where: {
@@ -234,7 +244,9 @@ export class MentorService {
         .where('request.mentorId = :mentorId', { mentorId })
         .andWhere('request.status = :accepted', {
           accepted: MENTORSHIP_REQUEST_STATUS.ACCEPTED,
-        });
+        })
+        // Deleted accounts aren't anyone's mentee any more
+        .andWhere('mentee.accountStatus != :deleted', { deleted: ACCOUNT_STATUS.DELETED });
 
       // Apply search filter if provided
       if (search) {

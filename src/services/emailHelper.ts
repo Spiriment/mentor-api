@@ -32,11 +32,18 @@ export const formatSessionType = (type: string): string => {
   return types[type] || type;
 };
 
+/** What people see in place of a deleted account's name */
+export const DELETED_ACCOUNT_NAME = 'Deleted account';
+
+export const isDeletedAccountEmail = (email: string | null | undefined): boolean =>
+  !!email && email.toLowerCase().endsWith('@deleted.local');
+
 export const formatUserName = (user: { firstName?: string; lastName?: string; email: string }, role?: string): string => {
   const firstName = (user.firstName || '').trim();
   const lastName = (user.lastName || '').trim();
   
-  if (!firstName) return user.email;
+  // A deleted account's email is an internal placeholder (deleted_<id>@deleted.local): never show it
+  if (!firstName) return isDeletedAccountEmail(user.email) ? DELETED_ACCOUNT_NAME : user.email;
   
   if (lastName) {
     const LowerLastName = lastName.toLowerCase();
