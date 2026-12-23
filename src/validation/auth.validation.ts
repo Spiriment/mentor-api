@@ -1,3 +1,4 @@
+import { STAY_LOGGED_IN_OPTIONS } from '@/common/sessionLength';
 import { z } from 'zod';
 import { GENDER, USER_ROLE } from '@/common/constants';
 import { calcAge, MIN_USER_AGE } from '@/common/constants/userAge';
@@ -46,6 +47,8 @@ export const verifyLoginOtpSchema = z.object({
 
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1, 'Refresh token is required'),
+  /** The phone's "Stay logged in" setting (newer apps only) */
+  stayLoggedIn: z.enum(STAY_LOGGED_IN_OPTIONS).optional(),
 });
 
 export const forgotPasswordSchema = z.object({

@@ -226,7 +226,7 @@ export class AuthController {
 
   refreshToken = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const tokens = await this.authService.refreshToken(req.body.refreshToken);
+      const tokens = await this.authService.refreshToken(req.body.refreshToken, req.body.stayLoggedIn);
       this.logger.info('Token refreshed successfully');
       return sendSuccessResponse(res, tokens);
     } catch (error) {

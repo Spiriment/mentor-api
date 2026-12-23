@@ -21,6 +21,17 @@ import {
 import { UnauthorizedError } from "../errors";
 
 export const ADMIN_RESET_JWT_TYP = "admin_reset";
+
+/** App refresh tokens. Older ones have no typ (they were plain access tokens), and are still accepted at /auth/refresh. */
+export const USER_REFRESH_JWT_TYP = "user_refresh";
+export type UserRefreshClaims = { typ?: typeof USER_REFRESH_JWT_TYP; stay?: string; authAt?: number };
+
+/** A refresh token must never work as an access token */
+const assertNotRefreshToken = (decoded: unknown) => {
+  if ((decoded as { typ?: unknown } | null)?.typ === USER_REFRESH_JWT_TYP) {
+    throw new UnauthorizedError("Invalid token");
+  }
+};
 export type AdminResetJwtPayload = { typ: typeof ADMIN_RESET_JWT_TYP; adminId: string };
 export type DecodedAdminResetToken = AdminResetJwtPayload & { iat: number; exp: number };
 
@@ -59,12 +70,18 @@ export class JwtService {
     }
   }
 
-  sign<T extends UserPayload>(payload: T): string {
+  /** Access token. `maxSeconds` shortens it (never lengthens) so it can't outlive the session. */
+  sign<T extends UserPayload>(payload: T, maxSeconds?: number): string {
     try {
       const options: SignOptions & { algorithm: "RS256" } = {
         algorithm: "RS256",
         expiresIn: this.expiresIn as jwt.SignOptions["expiresIn"],
       };
+      if (maxSeconds !== undefined) {
+        const probe = jwt.decode(jwt.sign({}, this.privateKey, options)) as { iat: number; exp: number };
+        const normal = probe.exp - probe.iat;
+        options.expiresIn = Math.max(60, Math.min(normal, Math.floor(maxSeconds)));
+      }
       return jwt.sign(payload, this.privateKey, options);
     } catch (error) {
       console.error("JWT Sign error:", error);
@@ -87,6 +104,7 @@ export class JwtService {
       if (error instanceof jwt.JsonWebTokenError) throw new UnauthorizedError("Invalid token");
       throw new UnauthorizedError("Failed to verify token");
     }
+    assertNotRefreshToken(decoded);
     const exp = (decoded as { exp?: unknown }).exp;
     if (!isWithinExpiryGrace(exp, Math.floor(Date.now() / 1000), graceSeconds)) {
       throw new UnauthorizedError("Token has expired");
@@ -94,7 +112,37 @@ export class JwtService {
     return decoded;
   }
 
+  /** App refresh token: signed with its own typ, lifetime in seconds */
+  signUserRefresh(payload: UserPayload & UserRefreshClaims, lifetimeSeconds: number): string {
+    try {
+      const { iat: _iat, exp: _exp, ...rest } = payload as UserPayload & UserRefreshClaims & { iat?: number; exp?: number };
+      return jwt.sign({ ...rest, typ: USER_REFRESH_JWT_TYP }, this.privateKey, {
+        algorithm: "RS256",
+        expiresIn: Math.max(60, Math.floor(lifetimeSeconds)),
+      });
+    } catch (error) {
+      console.error("JWT Sign error:", error);
+      throw new UnauthorizedError("Failed to sign JWT token");
+    }
+  }
+
+  /** Accepts new refresh tokens and older untyped ones; rejects every other kind */
+  verifyUserRefresh(token: string): DecodedToken<UserPayload & UserRefreshClaims> {
+    const decoded = this.verifyAnyUserToken<UserPayload & UserRefreshClaims>(token);
+    const typ = (decoded as { typ?: unknown }).typ;
+    if (typ !== undefined && typ !== USER_REFRESH_JWT_TYP) {
+      throw new UnauthorizedError("Invalid token");
+    }
+    return decoded;
+  }
+
   verify<T extends UserPayload>(token: string): DecodedToken<T> {
+    const decoded = this.verifyAnyUserToken<T>(token);
+    assertNotRefreshToken(decoded);
+    return decoded;
+  }
+
+  private verifyAnyUserToken<T extends UserPayload>(token: string): DecodedToken<T> {
     try {
       return jwt.verify(token, this.publicKey, {
         algorithms: ["RS256"],

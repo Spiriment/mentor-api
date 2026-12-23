@@ -8,6 +8,7 @@ import { safetyService, BLOCKED_ERROR_CODE } from './safety.service';
 import { User, Message } from '@/database/entities';
 import { ChatService } from '@/services/chat.service';
 import { pushNotificationService } from '@/services/pushNotification.service';
+import { USER_REFRESH_JWT_TYP } from '../common/auth/jwt';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -112,6 +113,7 @@ export class WebSocketService {
         let decoded: any;
         try {
           decoded = jwt.verify(token, Config.jwt.publicKey) as any;
+          if (decoded?.typ === USER_REFRESH_JWT_TYP) throw new jwt.JsonWebTokenError('refresh token used as access token');
         } catch (jwtError: any) {
           // Handle specific JWT errors
           if (jwtError.name === 'TokenExpiredError') {

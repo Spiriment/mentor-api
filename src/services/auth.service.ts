@@ -44,6 +44,12 @@ import appleSigninAuth from 'apple-signin-auth';
 import { randomInt } from 'crypto';
 import { scrubDeletedAccountData, selfDeletedEmail } from './accountScrub';
 
+import {
+  DEFAULT_STAY_LOGGED_IN,
+  StayLoggedIn,
+  isStayLoggedIn,
+  refreshLifetimeSeconds,
+} from '@/common/sessionLength';
 /** How long an emailed sign-in code works */
 const OTP_VALID_MINUTES = 10;
 /** A resend keeps the current code if it still has this long left (else a fresh one) */
@@ -78,15 +84,34 @@ export class AuthService {
     this.fileUploadService = new FileUploadService();
   }
 
-  private generateTokens(User: User): TokenResponse {
+  /**
+   * Access + refresh token. A fresh login starts a session now with the default
+   * "stay logged in" choice; a refresh passes the session's choice and start time on.
+   */
+  private generateTokens(
+    User: User,
+    session: { stay: StayLoggedIn; authAt: number } = {
+      stay: DEFAULT_STAY_LOGGED_IN,
+      authAt: Math.floor(Date.now() / 1000),
+    },
+  ): TokenResponse {
     const payload: UserPayload = {
       userId: User.id,
       email: User.email,
       accountStatus: User.accountStatus as any,
     };
+    const now = Math.floor(Date.now() / 1000);
+    const lifetime = refreshLifetimeSeconds(session.stay, session.authAt, now);
+    if (lifetime === null) {
+      throw new AppError('Your login has ended. Please log in again.', 401, 'SESSION_ENDED');
+    }
 
-    const accessToken = this.jwt.sign(payload);
-    const refreshToken = this.jwt.sign(payload);
+    // The access token never outlives the session ("1 day" really means 1 day)
+    const accessToken = this.jwt.sign(payload, lifetime);
+    const refreshToken = this.jwt.signUserRefresh(
+      { ...payload, stay: session.stay, authAt: session.authAt },
+      lifetime,
+    );
 
     return { accessToken, refreshToken };
   }
@@ -474,8 +499,22 @@ export class AuthService {
     };
   };
 
-  refreshToken = async (refreshToken: string): Promise<TokenResponse> => {
-    const decoded = this.jwt.verify<UserPayload>(refreshToken);
+  /**
+   * New tokens from a refresh token. `stayLoggedIn` is the phone's current setting (newer apps
+   * send it; a different one from the token's restarts the clock); otherwise the token's choice is kept. Older untyped refresh tokens
+   * start a session now with the default, which moves everyone onto long-lived sessions.
+   */
+  refreshToken = async (refreshToken: string, stayLoggedIn?: StayLoggedIn): Promise<TokenResponse> => {
+    const decoded = this.jwt.verifyUserRefresh(refreshToken);
+    const stored = isStayLoggedIn(decoded.stay) ? decoded.stay : undefined;
+    const stay: StayLoggedIn = stayLoggedIn ?? stored ?? DEFAULT_STAY_LOGGED_IN;
+    // A changed choice counts from now, so picking "1 day" after a week doesn't log out on the spot
+    const changed = stayLoggedIn !== undefined && stayLoggedIn !== stored;
+    const authAt = changed
+      ? Math.floor(Date.now() / 1000)
+      : typeof decoded.authAt === 'number' && decoded.authAt > 0
+        ? decoded.authAt
+        : decoded.iat;
 
     const User = await this.UserRepository.findOne({
       where: { id: decoded.userId },
@@ -490,12 +529,12 @@ export class AuthService {
 
     this.assertCanSignIn(User);
 
-    this.logger.info('Token refreshed successfully', { email: User.email });
-    return this.generateTokens(User);
+    this.logger.info('Token refreshed successfully', { userId: User.id, stay });
+    return this.generateTokens(User, { stay, authAt });
   };
 
   logout = async (refreshToken: string): Promise<void> => {
-    const decoded = this.jwt.verify<UserPayload>(refreshToken);
+    const decoded = this.jwt.verifyUserRefresh(refreshToken);
 
     const refreshTokenRepository = AppDataSource.getRepository(RefreshToken);
     await refreshTokenRepository.delete({
