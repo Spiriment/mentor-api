@@ -6,6 +6,7 @@ import {
   adminMentorListQuerySchema,
   adminMentorStatusBodySchema,
   adminMentorMessageBodySchema,
+  adminMentorCapacityBodySchema,
 } from '@/validation/adminMentors.validation';
 
 const router = Router();
@@ -20,6 +21,11 @@ router.patch(
   '/:userId/status',
   validate(adminMentorStatusBodySchema, 'body'),
   adminMentorController.patchStatus
+);
+router.patch(
+  '/:userId/mentee-capacity',
+  validate(adminMentorCapacityBodySchema, 'body'),
+  adminMentorController.patchMenteeCapacity
 );
 router.post(
   '/:userId/messages',

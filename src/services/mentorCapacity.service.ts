@@ -56,3 +56,24 @@ export async function mentorCapacityState(
   const activeMentees = (await activeMenteeCounts([mentorUserId], manager)).get(mentorUserId) ?? 0;
   return { capacity, activeMentees, isFull: isMentorFull(capacity, activeMentees) };
 }
+
+let endingSupported = false;
+
+/**
+ * True once the MentorshipEnded migration has added 'ended' to mentorship_requests.status.
+ * The app shows "End mentorship" only then, so the button can't appear before the server can do it.
+ * Cached once true; re-checked (cheaply) until then.
+ */
+export async function mentorshipEndingSupported(): Promise<boolean> {
+  if (endingSupported) return true;
+  try {
+    const rows: { COLUMN_TYPE: string }[] = await AppDataSource.query(
+      `SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mentorship_requests' AND COLUMN_NAME = 'status'`,
+    );
+    endingSupported = rows.some((r) => String(r.COLUMN_TYPE).includes("'ended'"));
+  } catch {
+    return false;
+  }
+  return endingSupported;
+}

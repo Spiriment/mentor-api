@@ -48,6 +48,7 @@ import referralRoutes from './referral.routes';
 import marketingRoutes from './marketing.routes';
 import safetyRoutes from './safety.routes';
 import activityRoutes from './activity.routes';
+import { mentorshipEndingSupported } from '@/services/mentorCapacity.service';
 
 let queueManager: QueueManager | null = null;
 let queueService: QueueService | null = null;
@@ -119,7 +120,12 @@ const createRootRoutes = () => {
   /** Public (no auth — must work before login): latest/minimum app versions + store links. */
   rootRouter.get('/api/app/version', async (_req, res, next) => {
     try {
-      res.json({ success: true, data: await appReleaseService.getPublicVersionInfo() });
+      const [info, endMentorship] = await Promise.all([
+        appReleaseService.getPublicVersionInfo(),
+        mentorshipEndingSupported(),
+      ]);
+      // features: what this server can do, so a newer app hides buttons an older server can't handle
+      res.json({ success: true, data: { ...info, features: { endMentorship } } });
     } catch (error) {
       next(error);
     }

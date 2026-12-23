@@ -50,6 +50,20 @@ export class AdminMentorController {
     }
   };
 
+  patchMenteeCapacity = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminMentorService.updateMenteeCapacity(
+        req.params.userId,
+        req.body.menteeCapacity,
+        req.admin!.id,
+        req.ip
+      );
+      return sendSuccessResponse(res, result);
+    } catch (e) {
+      next(e);
+    }
+  };
+
   postMessage = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await adminMentorService.sendMentorAdminMessage(

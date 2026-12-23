@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_MENTEE_CAPACITY } from '@/common/mentorCapacity';
 
 export const adminMentorListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).optional(),
@@ -22,4 +23,9 @@ export const adminMentorMessageBodySchema = z.object({
     .min(1)
     .optional()
     .default(['in_app', 'email']),
+});
+
+/** null = no limit */
+export const adminMentorCapacityBodySchema = z.object({
+  menteeCapacity: z.number().int().min(1).max(MAX_MENTEE_CAPACITY).nullable(),
 });

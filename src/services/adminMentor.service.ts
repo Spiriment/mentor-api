@@ -22,6 +22,7 @@ import { safetyService } from './safety.service';
 import { adminSubscriptionService } from './adminSubscription.service';
 import { adminSessionService } from './adminSession.service';
 import { adminQuizService } from './adminQuiz.service';
+import { mentorCapacityState } from './mentorCapacity.service';
 import { APP_EMAIL_OPEN_ONBOARDING } from '@/common/constants/appEmailLinks';
 
 const DEFAULT_PAGE = 1;
@@ -202,6 +203,7 @@ export class AdminMentorService {
         adminSessionService.getOutcomeMetrics({ mentorId: userId }),
         adminQuizService.getUserQuizActivity(userId),
       ]);
+    const capacity = await mentorCapacityState(userId);
 
     const reviewCount = reviewRaw?.reviewCount ? parseInt(reviewRaw.reviewCount, 10) : 0;
     const avgRating = reviewRaw?.avgRating != null ? parseFloat(reviewRaw.avgRating) : null;
@@ -259,6 +261,8 @@ export class AdminMentorService {
       },
       sessions: serializedSessions,
       mentees: serializedMentees,
+      // Mentee limit: null = no limit. activeMentees excludes deleted accounts.
+      capacity,
       subscription: subscriptionCurrent,
       subscriptions: {
         current: subscriptionCurrent,
@@ -286,6 +290,36 @@ export class AdminMentorService {
       },
       quiz,
     };
+  }
+
+  /** Admin sets (or clears, with null) a mentor's mentee limit */
+  async updateMenteeCapacity(
+    userId: string,
+    menteeCapacity: number | null,
+    adminUserId: string,
+    ip?: string
+  ) {
+    if (!isUuid(userId)) {
+      throw new AppError('Invalid user id', 400);
+    }
+    const repo = AppDataSource.getRepository(MentorProfile);
+    const profile = await repo.findOne({ where: { userId } });
+    if (!profile) {
+      throw new AppError('Mentor profile not found', 404);
+    }
+    const previous = profile.menteeCapacity ?? null;
+    await repo.update({ id: profile.id }, { menteeCapacity: menteeCapacity as any });
+
+    await adminAuditService.log({
+      adminUserId,
+      action: 'admin.mentor.mentee_capacity',
+      targetType: 'user',
+      targetId: userId,
+      ip: ip ?? null,
+      metadata: { from: previous, to: menteeCapacity },
+    });
+
+    return { userId, capacity: await mentorCapacityState(userId) };
   }
 
   async updateMentorStatus(
