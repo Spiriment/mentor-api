@@ -21,6 +21,9 @@ router.get('/status/:mentorId', controller.getRequestStatus);
 // GET /api/mentorship-requests/check/:mentorId - Check if has active mentorship
 router.get('/check/:mentorId', controller.checkActiveMentorship);
 
+// POST /api/mentorship-requests/end/:otherUserId - End an active mentorship (mentor or mentee)
+router.post('/end/:otherUserId', controller.endMentorship);
+
 // POST /api/mentorship-requests/:requestId/accept - Accept a mentorship request
 router.post('/:requestId/accept', controller.acceptRequest);
 

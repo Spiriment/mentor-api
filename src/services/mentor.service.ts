@@ -7,6 +7,7 @@ import { Logger } from '@/common';
 import { AppError } from '@/common/errors';
 import { StatusCodes } from 'http-status-codes';
 import { formatUserName } from './emailHelper';
+import { mentorCapacityState } from './mentorCapacity.service';
 import { ACCOUNT_STATUS } from '@/common/constants/options';
 
 export interface DashboardData {
@@ -31,6 +32,8 @@ export interface DashboardData {
   }>;
   stats: {
     totalMentees: number;
+    /** The mentor's mentee limit; null = no limit set */
+    menteeCapacity: number | null;
     activeSessions: number;
     upcomingSessions: number;
   };
@@ -152,14 +155,8 @@ export class MentorService {
         })
         .slice(0, 5);
 
-      // Get count of accepted mentees
-      const totalMentees = await this.mentorshipRequestRepository
-        .createQueryBuilder('request')
-        .innerJoin('request.mentee', 'mentee')
-        .where('request.mentorId = :mentorId', { mentorId })
-        .andWhere('request.status = :accepted', { accepted: MENTORSHIP_REQUEST_STATUS.ACCEPTED })
-        .andWhere('mentee.accountStatus != :deleted', { deleted: ACCOUNT_STATUS.DELETED })
-        .getCount();
+      // Accepted mentees whose accounts still exist, and the mentor's limit (same count used to enforce it)
+      const { activeMentees: totalMentees, capacity: menteeCapacity } = await mentorCapacityState(mentorId);
 
       const activeSessions = await this.sessionRepository.count({
         where: {
@@ -201,6 +198,7 @@ export class MentorService {
         recentMentees,
         stats: {
           totalMentees,
+          menteeCapacity,
           activeSessions,
           upcomingSessions,
         },

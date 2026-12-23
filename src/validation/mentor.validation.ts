@@ -44,7 +44,7 @@ export const mentorMaturityDefinitionSchema = z.object({
 
 export const mentorMenteeCapacitySchema = z.object({
   userId: z.string().uuid('Invalid user ID'),
-  menteeCapacity: z.number().int().positive('Mentee capacity must be a positive number'),
+  menteeCapacity: z.number().int().positive('Mentee capacity must be a positive number').max(100, 'Mentee capacity can be at most 100'),
 });
 
 export const mentorMentorshipFormatSchema = z.object({
@@ -84,7 +84,7 @@ export const updateMentorProfileSchema = z.object({
   churchAffiliation: z.string().max(120, 'Church name must be 120 characters or fewer').optional(),
   leadershipRoles: z.string().max(200, 'Leadership role must be 200 characters or fewer').optional(),
   maturityDefinition: z.string().optional(),
-  menteeCapacity: z.number().int().positive().optional(),
+  menteeCapacity: z.number().int().positive().max(100).optional(),
   mentorshipFormat: z.array(z.string()).optional(),
   menteeCalling: z.array(z.string()).optional(),
   profileImage: z.string().url('Invalid profile image URL').optional(),
@@ -106,7 +106,7 @@ export const completeMentorOnboardingSchema = z.object({
   maturityDefinition: z
     .string()
     .min(10, 'Maturity definition must be at least 10 characters'),
-  menteeCapacity: z.coerce.number().int().positive('Mentee capacity must be a positive number'),
+  menteeCapacity: z.coerce.number().int().positive('Mentee capacity must be a positive number').max(100, 'Mentee capacity can be at most 100'),
   mentorshipFormat: z
     .array(z.string())
     .min(1, 'At least one mentorship format is required'),

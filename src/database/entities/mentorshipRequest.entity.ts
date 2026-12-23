@@ -15,6 +15,8 @@ export enum MENTORSHIP_REQUEST_STATUS {
   ACCEPTED = 'accepted',
   DECLINED = 'declined',
   CANCELLED = 'cancelled',
+  /** Was accepted, then the mentor or mentee ended it. Frees the mentor's place. */
+  ENDED = 'ended',
 }
 
 @Entity('mentorship_requests')
@@ -46,6 +48,14 @@ export class MentorshipRequest {
 
   @Column({ type: 'datetime', nullable: true })
   respondedAt?: Date;
+
+  /** When an accepted mentorship was ended */
+  @Column({ type: 'datetime', nullable: true })
+  endedAt?: Date | null;
+
+  /** User id of whoever ended it (mentor or mentee). Not a foreign key, so deleting them keeps the record. */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  endedBy?: string | null;
 
   @CreateDateColumn()
   createdAt: Date;
@@ -81,6 +91,10 @@ export class MentorshipRequest {
 
   canRespond(): boolean {
     return this.status === MENTORSHIP_REQUEST_STATUS.PENDING;
+  }
+
+  isEnded(): boolean {
+    return this.status === MENTORSHIP_REQUEST_STATUS.ENDED;
   }
 
   canCancel(): boolean {

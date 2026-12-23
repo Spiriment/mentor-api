@@ -5,6 +5,19 @@ import { User } from '../database/entities/user.entity';
 import { Logger } from '../common';
 import { ACCOUNT_STATUS } from '../common/constants/options';
 import { safetyService } from '../services/safety.service';
+import { activeMenteeCounts } from '../services/mentorCapacity.service';
+import { availableFirst, capacityFields, isMentorFull } from '../common/mentorCapacity';
+
+/**
+ * Mentors in display order: those with room first, full ones after (each group newest-approved
+ * first), with each mentor's mentee count. Lists are small, so this sorts the whole list in memory.
+ */
+async function orderByAvailability(mentors: MentorProfile[]) {
+  const counts = await activeMenteeCounts(mentors.map((m) => m.userId));
+  const countOf = (m: MentorProfile) => counts.get(m.userId) ?? 0;
+  const ordered = availableFirst(mentors, (m) => isMentorFull(m.menteeCapacity, countOf(m)));
+  return { ordered, countOf };
+}
 
 /** Mentors whose account was deleted, suspended, blocked or deactivated are never shown */
 const HIDDEN_ACCOUNT_STATUSES = [ACCOUNT_STATUS.DELETED, ACCOUNT_STATUS.SUSPENDED, ACCOUNT_STATUS.BLOCKED];
@@ -66,12 +79,11 @@ export class MentorsController {
       // Get total count
       const totalCount = await query.getCount();
 
-      // Get mentors with pagination
-      const mentors = await query
-        .orderBy('profile.approvedAt', 'DESC')
-        .skip(offset)
-        .take(limitNum)
-        .getMany();
+      // Mentors with room first, then pagination
+      const { ordered, countOf } = await orderByAvailability(
+        await query.orderBy('profile.approvedAt', 'DESC').getMany()
+      );
+      const mentors = ordered.slice(offset, offset + limitNum);
 
       // Format response data
       const formattedMentors = mentors.map((mentor) => ({
@@ -88,6 +100,7 @@ export class MentorsController {
         menteeCalling: mentor.menteeCalling,
         videoIntroduction: mentor.videoIntroduction,
         approvedAt: mentor.approvedAt,
+        ...capacityFields(mentor.menteeCapacity, countOf(mentor)),
         // Include a brief bio for display
         bio: mentor.christianJourney
           ? mentor.christianJourney.substring(0, 150) + '...'
@@ -187,6 +200,10 @@ export class MentorsController {
         videoIntroduction: mentor.videoIntroduction,
         approvedAt: mentor.approvedAt,
         approvalNotes: mentor.approvalNotes,
+        ...capacityFields(
+          mentor.menteeCapacity,
+          (await activeMenteeCounts([mentor.userId])).get(mentor.userId) ?? 0
+        ),
       };
 
       res.json({
@@ -266,11 +283,10 @@ export class MentorsController {
 
       const totalCount = await query.getCount();
 
-      const mentors = await query
-        .orderBy('profile.approvedAt', 'DESC')
-        .skip(offset)
-        .take(limitNum)
-        .getMany();
+      const { ordered, countOf } = await orderByAvailability(
+        await query.orderBy('profile.approvedAt', 'DESC').getMany()
+      );
+      const mentors = ordered.slice(offset, offset + limitNum);
 
       const formattedMentors = mentors.map((mentor) => ({
         id: mentor.id,
@@ -284,6 +300,7 @@ export class MentorsController {
         menteeCapacity: mentor.menteeCapacity,
         mentorshipFormat: mentor.mentorshipFormat,
         menteeCalling: mentor.menteeCalling,
+        ...capacityFields(mentor.menteeCapacity, countOf(mentor)),
         bio: mentor.christianJourney
           ? mentor.christianJourney.substring(0, 150) + '...'
           : '',
@@ -329,7 +346,7 @@ export class MentorsController {
       const userRepository = AppDataSource.getRepository(User);
 
       // Get approved mentors with user data, ordered by approval date (newest first)
-      const mentors = await mentorProfileRepository
+      const allMentors = await mentorProfileRepository
         .createQueryBuilder('profile')
         .leftJoinAndSelect('profile.user', 'user')
         .where('profile.isApproved = :isApproved', { isApproved: true })
@@ -339,8 +356,10 @@ export class MentorsController {
           isComplete: true,
         })
         .orderBy('profile.approvedAt', 'DESC')
-        .limit(limitNum)
         .getMany();
+      // Mentors with room first
+      const { ordered, countOf } = await orderByAvailability(allMentors);
+      const mentors = ordered.slice(0, limitNum);
 
       // Transform the data to match frontend expectations
       const recommendedMentors = mentors.map((mentor) => ({
@@ -359,6 +378,7 @@ export class MentorsController {
         menteeCalling: mentor.menteeCalling,
         videoIntroduction: mentor.videoIntroduction,
         approvedAt: mentor.approvedAt,
+        ...capacityFields(mentor.menteeCapacity, countOf(mentor)),
       }));
 
       res.json({

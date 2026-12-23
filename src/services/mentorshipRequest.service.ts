@@ -13,6 +13,15 @@ import { getEmailService, formatUserName } from './emailHelper';
 import { pushNotificationService } from './pushNotification.service';
 import { AppError } from '../common/errors';
 import { StatusCodes } from 'http-status-codes';
+import { In, MoreThan } from 'typeorm';
+import { mentorCapacityState } from './mentorCapacity.service';
+import {
+  MENTOR_AT_CAPACITY,
+  MENTOR_NOT_ACCEPTING,
+  atCapacityMessage,
+  notAcceptingMessage,
+} from '../common/mentorCapacity';
+import { Session, SESSION_STATUS } from '../database/entities/session.entity';
 
 export class MentorshipRequestService {
   private requestRepository: Repository<MentorshipRequest>;
@@ -58,16 +67,20 @@ export class MentorshipRequestService {
             StatusCodes.BAD_REQUEST
           );
         }
-        // If declined or cancelled, allow creating a new request
+        // If declined, cancelled or ended, allow asking again (if the mentor has room)
         if (
           existingRequest.status === MENTORSHIP_REQUEST_STATUS.DECLINED ||
-          existingRequest.status === MENTORSHIP_REQUEST_STATUS.CANCELLED
+          existingRequest.status === MENTORSHIP_REQUEST_STATUS.CANCELLED ||
+          existingRequest.status === MENTORSHIP_REQUEST_STATUS.ENDED
         ) {
+          await this.assertMentorAccepting(data.mentorId);
           // Update the existing request instead of creating new one
           existingRequest.status = MENTORSHIP_REQUEST_STATUS.PENDING;
           existingRequest.message = data.message;
           existingRequest.responseMessage = undefined;
           existingRequest.respondedAt = undefined;
+          existingRequest.endedAt = null;
+          existingRequest.endedBy = null;
           await this.requestRepository.save(existingRequest);
 
           // Send notifications for renewed request
@@ -122,6 +135,8 @@ export class MentorshipRequestService {
           StatusCodes.BAD_REQUEST
         );
       }
+
+      await this.assertMentorAccepting(data.mentorId);
 
       // Create the request
       const request = this.requestRepository.create({
@@ -253,12 +268,23 @@ export class MentorshipRequestService {
         );
       }
 
-      // Update request status
-      request.status = MENTORSHIP_REQUEST_STATUS.ACCEPTED;
-      request.responseMessage = responseMessage;
-      request.respondedAt = new Date();
-
-      const savedRequest = await this.requestRepository.save(request);
+      // Check the mentor's limit and accept in one transaction, holding the mentor's profile row,
+      // so two accepts at the same moment can't both take the last place
+      const savedRequest = await AppDataSource.transaction(async (manager) => {
+        const capacity = await mentorCapacityState(mentorId, manager, true);
+        if (capacity.isFull) {
+          throw new AppError(
+            atCapacityMessage(capacity.capacity ?? 0),
+            StatusCodes.CONFLICT,
+            MENTOR_AT_CAPACITY,
+            { capacity: capacity.capacity, activeMentees: capacity.activeMentees },
+          );
+        }
+        request.status = MENTORSHIP_REQUEST_STATUS.ACCEPTED;
+        request.responseMessage = responseMessage;
+        request.respondedAt = new Date();
+        return manager.getRepository(MentorshipRequest).save(request);
+      });
 
       logger.info('Mentorship request accepted', {
         requestId,
@@ -593,6 +619,118 @@ export class MentorshipRequestService {
   /**
    * Check if mentee has active mentorship with mentor
    */
+  /** Refuses a new request when the mentor is at their mentee limit */
+  private async assertMentorAccepting(mentorId: string): Promise<void> {
+    const capacity = await mentorCapacityState(mentorId);
+    if (!capacity.isFull) return;
+    const mentor = await this.userRepository.findOne({ where: { id: mentorId }, select: ['id', 'firstName'] });
+    throw new AppError(notAcceptingMessage(mentor?.firstName), StatusCodes.CONFLICT, MENTOR_NOT_ACCEPTING);
+  }
+
+  /**
+   * Ends an accepted mentorship. Either the mentor or the mentee can do it. Their upcoming sessions
+   * together are cancelled; past sessions, notes and chats are kept. The other person is told.
+   */
+  async endMentorship(
+    userId: string,
+    otherUserId: string
+  ): Promise<{ request: MentorshipRequest; cancelledSessions: number }> {
+    const request = await this.requestRepository.findOne({
+      where: [
+        { mentorId: userId, menteeId: otherUserId, status: MENTORSHIP_REQUEST_STATUS.ACCEPTED },
+        { mentorId: otherUserId, menteeId: userId, status: MENTORSHIP_REQUEST_STATUS.ACCEPTED },
+      ],
+    });
+    if (!request) {
+      throw new AppError('There is no active mentorship to end.', StatusCodes.NOT_FOUND);
+    }
+
+    const now = new Date();
+    const cancelledSessions = await AppDataSource.transaction(async (manager) => {
+      request.status = MENTORSHIP_REQUEST_STATUS.ENDED;
+      request.endedAt = now;
+      request.endedBy = userId;
+      await manager.getRepository(MentorshipRequest).save(request);
+
+      const sessionRepo = manager.getRepository(Session);
+      const upcoming = await sessionRepo.find({
+        where: {
+          mentorId: request.mentorId,
+          menteeId: request.menteeId,
+          status: In([SESSION_STATUS.SCHEDULED, SESSION_STATUS.CONFIRMED, SESSION_STATUS.RESCHEDULED]),
+          scheduledAt: MoreThan(now),
+        },
+        select: ['id'],
+      });
+      if (upcoming.length) {
+        await sessionRepo.update(
+          { id: In(upcoming.map((x) => x.id)) },
+          { status: SESSION_STATUS.CANCELLED, cancelledAt: now, cancellationReason: 'Mentorship ended' },
+        );
+      }
+      return upcoming.length;
+    });
+
+    logger.info('Mentorship ended', {
+      requestId: request.id,
+      endedBy: userId === request.mentorId ? 'mentor' : 'mentee',
+      cancelledSessions,
+    });
+
+    await this.sendEndedNotifications(request, userId, cancelledSessions);
+    return { request, cancelledSessions };
+  }
+
+  /** Tells the other person, gently, that the mentorship has ended */
+  private async sendEndedNotifications(
+    request: MentorshipRequest,
+    endedByUserId: string,
+    cancelledSessions: number
+  ): Promise<void> {
+    try {
+      const endedByMentor = endedByUserId === request.mentorId;
+      const [ender, other] = await Promise.all([
+        this.userRepository.findOne({ where: { id: endedByUserId } }),
+        this.userRepository.findOne({ where: { id: endedByMentor ? request.menteeId : request.mentorId } }),
+      ]);
+      if (!ender || !other) return;
+
+      const enderName = formatUserName(ender);
+      const sessionsNote =
+        cancelledSessions === 1
+          ? ' Your upcoming session together was cancelled.'
+          : cancelledSessions > 1
+            ? ` Your ${cancelledSessions} upcoming sessions together were cancelled.`
+            : '';
+      const message = endedByMentor
+        ? `${enderName} has ended your mentorship. Thank you for the time you spent growing together. You can ask another mentor whenever you're ready.${sessionsNote}`
+        : `${enderName} has ended your mentorship. Thank you for the time you invested in them.${sessionsNote}`;
+
+      await this.notificationService.createNotification({
+        userId: other.id,
+        type: AppNotificationType.MENTORSHIP_ENDED,
+        title: 'Mentorship ended',
+        message,
+        data: {
+          requestId: request.id,
+          mentorId: request.mentorId,
+          menteeId: request.menteeId,
+        },
+      });
+
+      await pushNotificationService.sendToUser({
+        userId: other.id,
+        pushToken: other.pushToken || '',
+        title: 'Mentorship ended',
+        body: `${enderName} has ended your mentorship.`,
+        data: { type: 'mentorship_ended', mentorId: request.mentorId, menteeId: request.menteeId },
+        channelId: 'mentorship-requests',
+      });
+    } catch (error: any) {
+      logger.error('Error sending mentorship ended notifications', error);
+    }
+  }
+
   async hasActiveMentorship(
     mentorId: string,
     menteeId: string

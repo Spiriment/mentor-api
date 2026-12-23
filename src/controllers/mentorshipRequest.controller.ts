@@ -142,6 +142,29 @@ export class MentorshipRequestController {
    * Cancel a mentorship request
    * POST /api/mentorship-requests/:requestId/cancel
    */
+  /**
+   * End an active mentorship (mentor or mentee)
+   * POST /api/mentorship-requests/end/:otherUserId
+   */
+  endMentorship = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        throw new AppError('User not authenticated', StatusCodes.UNAUTHORIZED);
+      }
+      const { otherUserId } = req.params;
+      const { request, cancelledSessions } = await this.requestService.endMentorship(user.id, otherUserId);
+      return sendSuccessResponse(res, {
+        request,
+        cancelledSessions,
+        message: 'Mentorship ended',
+      });
+    } catch (error: any) {
+      logger.error('Error ending mentorship', error);
+      next(error);
+    }
+  };
+
   cancelRequest = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const user = req.user;

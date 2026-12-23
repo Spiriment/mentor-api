@@ -126,8 +126,11 @@ export class MentorProfileService {
           throw new Error(`Unknown onboarding step: ${step}`);
       }
 
-      // Update onboarding step
-      profile.onboardingStep = step;
+      // Update onboarding step. A mentor who already finished onboarding (e.g. changing their mentee
+      // limit from their profile) stays 'completed', so the app never sends them back to onboarding.
+      if (!profile.isOnboardingComplete) {
+        profile.onboardingStep = step;
+      }
 
       const updatedProfile = await this.mentorProfileRepository.save(profile);
       this.logger.info(
