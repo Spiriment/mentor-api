@@ -84,9 +84,10 @@ const createAuthRoutes = (
     validate(verifyEmailSchema),
     authController.verifyEmail
   );
+  // No access-token check here: the app calls this exactly when its access token has expired.
+  // The refresh token in the body is the credential (verified, and the account checked, in the service).
   router.post(
     '/refresh',
-    authMiddleware(jwtService),
     validate(refreshTokenSchema),
     authController.refreshToken
   );
