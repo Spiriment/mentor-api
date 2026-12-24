@@ -33,6 +33,7 @@ export * from './sessionReview.entity';
 export * from './sessionAssignment.entity';
 export * from './pushBroadcast.entity';
 export * from './pushBroadcastOpen.entity';
+export * from './challengeProgress.entity';
 export * from './mentorAvailability.entity';
 export * from './groupSession.entity';
 export * from './groupSessionParticipant.entity';

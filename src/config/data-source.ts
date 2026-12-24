@@ -71,6 +71,9 @@ import {
   SessionAssignment,
   PushBroadcast,
   PushBroadcastOpen,
+  ChallengeProgress,
+  ChallengeCode,
+  ChallengePartner,
 } from '@/database/entities';
 
 import { ChurchPrivacyAcceptance } from '@/church-portal/entities/churchPrivacyAcceptance.entity';
@@ -174,6 +177,9 @@ export const AppDataSource = new DataSource({
     SessionAssignment,
     PushBroadcast,
     PushBroadcastOpen,
+    ChallengeProgress,
+    ChallengeCode,
+    ChallengePartner,
   ],
   migrations: [
     process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging'

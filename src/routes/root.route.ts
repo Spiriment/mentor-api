@@ -48,6 +48,7 @@ import referralRoutes from './referral.routes';
 import marketingRoutes from './marketing.routes';
 import safetyRoutes from './safety.routes';
 import activityRoutes from './activity.routes';
+import wordChallengeRoutes from './wordChallenge.routes';
 import { mentorshipEndingSupported } from '@/services/mentorCapacity.service';
 
 let queueManager: QueueManager | null = null;
@@ -238,6 +239,7 @@ const createRootRoutes = () => {
 
   // Activity calendar
   rootRouter.use('/api/activity', activityRoutes);
+  rootRouter.use('/api/challenges', wordChallengeRoutes);
 
   // Public email icons (store buttons in broadcasts)
   rootRouter.use(

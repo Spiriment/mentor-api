@@ -22,6 +22,8 @@ const ALLOWED_PREFIXES = [
   'subscription',
   // Bible book list, or one chapter (bible/John/3): monthly email and shared verse pictures
   'bible',
+  // 21 Days in the Word, and invite links to do it with a friend (challenge/join/CODE)
+  'challenge',
 ];
 
 function isAllowedAppPath(path: string): boolean {
