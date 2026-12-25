@@ -1,6 +1,7 @@
 import { effectiveAdminPermissions } from '@/common/adminPermissions';
 import bcrypt from 'bcryptjs';
 import { AppDataSource } from '@/config/data-source';
+import { LessThan } from 'typeorm';
 import { AdminUser, RefreshToken } from '@/database/entities';
 import { JwtService, AppError, Logger } from '@/common';
 import { EmailService } from '@/core/email.service';
@@ -15,6 +16,8 @@ const ADMIN_ACCESS_TTL = process.env.ADMIN_JWT_ACCESS_EXPIRES_IN ?? '8h';
 const ADMIN_REFRESH_TTL = process.env.ADMIN_JWT_REFRESH_EXPIRES_IN ?? '7d';
 
 const ADMIN_REFRESH_USER_TYPE = 'admin';
+/** How long a replaced admin renewal token still works (overlapping renewals from one browser) */
+const ADMIN_REFRESH_GRACE_MS = 2 * 60 * 1000;
 
 function expiresAtFromTtl(ttl: string): Date {
   const match = /^(\d+)([smhd])$/i.exec(ttl.trim());
@@ -150,7 +153,20 @@ export class AdminAuthService {
       ADMIN_REFRESH_TTL
     );
 
-    await refreshRepo.delete({ id: stored.id });
+    // Keep the old renewal token usable for a short grace instead of deleting it: the admin
+    // panel can send overlapping renewals (several requests or tabs whose login ran out at the
+    // same moment), and a refused second renewal would log the admin out. The grace never
+    // extends a token: it only shortens its remaining life.
+    const graceEnd = new Date(Date.now() + ADMIN_REFRESH_GRACE_MS);
+    if (stored.expiresAt > graceEnd) {
+      await refreshRepo.update({ id: stored.id }, { expiresAt: graceEnd });
+    }
+    // Tidy up this admin's used-up renewal tokens
+    await refreshRepo.delete({
+      userId: admin.id,
+      userType: ADMIN_REFRESH_USER_TYPE,
+      expiresAt: LessThan(new Date()),
+    });
     const expiresAt = expiresAtFromTtl(ADMIN_REFRESH_TTL);
     await refreshRepo.save(
       refreshRepo.create({

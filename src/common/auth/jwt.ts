@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import jwt, { SignOptions } from "jsonwebtoken";
 import {
   UserPayload,
@@ -185,6 +186,8 @@ export class JwtService {
       const options: SignOptions & { algorithm: "RS256" } = {
         algorithm: "RS256",
         expiresIn: expiresIn as jwt.SignOptions["expiresIn"],
+        // Unique per issue: two renewals in the same second must not produce the same token
+        jwtid: randomUUID(),
       };
       return jwt.sign(full, this.privateKey, options);
     } catch (error) {
