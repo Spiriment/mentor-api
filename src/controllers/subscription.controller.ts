@@ -30,6 +30,21 @@ export const createCheckout = async (req: Request, res: Response, next: NextFunc
   }
 };
 
+export const changePlan = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { tier, interval } = req.body as { tier: 'basic' | 'pro' | 'premium'; interval?: 'monthly' | 'annual' };
+    if (!['basic', 'pro', 'premium'].includes(tier)) {
+      throw new AppError('Invalid tier. Must be basic, pro, or premium.', 400);
+    }
+    const billingInterval: 'monthly' | 'annual' = interval === 'annual' ? 'annual' : 'monthly';
+    await subscriptionService.changePlan(req.user!.id, tier, billingInterval);
+    const data = await subscriptionService.getSubscriptionForUser(req.user!.id);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const getBillingPortal = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const url = await subscriptionService.getBillingPortalUrl(req.user!);

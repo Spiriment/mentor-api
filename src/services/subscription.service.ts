@@ -1,5 +1,6 @@
 import { addDays } from 'date-fns';
 import { StatusCodes } from 'http-status-codes';
+import { planChangeBlock } from '@/common/subscription/planChange';
 import { EntityManager } from 'typeorm';
 import { AppDataSource } from '@/config/data-source';
 import { User } from '@/database/entities/user.entity';
@@ -353,6 +354,61 @@ export class SubscriptionService {
       couponId,
     });
     return url;
+  }
+
+  /**
+   * Moves the member's own Stripe subscription up to a higher plan in place: Stripe credits the
+   * unused part of the old plan and charges the difference now. Checkout refuses a second
+   * subscription, so without this a Basic member could not upgrade from the app.
+   * Downgrades stay in Manage Subscription (they take effect at renewal).
+   */
+  async changePlan(
+    userId: string,
+    tier: 'basic' | 'pro' | 'premium',
+    interval: 'monthly' | 'annual',
+  ): Promise<void> {
+    const sub = await this.subRepo.findOne({ where: { user: { id: userId } } });
+    const block = planChangeBlock(
+      sub ? { ...sub, cancelAtPeriodEnd: sub.notes === CANCEL_AT_PERIOD_END_NOTE } : null,
+      tier,
+    );
+    if (block === 'no_card_subscription' || !sub?.externalRef) {
+      throw new AppError('There is no active card subscription to change.', StatusCodes.BAD_REQUEST);
+    }
+    if (block === 'ending') {
+      throw new AppError(
+        'Your plan is set to end. Resume it in Manage Subscription before changing plans.',
+        StatusCodes.CONFLICT,
+      );
+    }
+    if (block === 'not_an_upgrade') {
+      throw new AppError(
+        'To move to a lower plan, use Manage Subscription. The change applies at your next renewal.',
+        StatusCodes.BAD_REQUEST,
+      );
+    }
+
+    const { applied } = await stripeService.changeSubscriptionPrice(sub.externalRef, tier, interval, {
+      chargeNow: true,
+    });
+    if (!applied) {
+      throw new AppError(
+        "The payment for the upgrade didn't go through, so your plan hasn't changed. Check your card in Manage Subscription and try again.",
+        StatusCodes.PAYMENT_REQUIRED,
+      );
+    }
+
+    // The webhook confirms this too; saving now shows the new plan straight away
+    await this.upsertSubscription(userId, {
+      tier,
+      status: sub.status,
+      externalProvider: sub.externalProvider,
+      externalRef: sub.externalRef,
+      expiresAt: sub.expiresAt,
+      mrrCents: sub.mrrCents,
+      billingInterval: interval,
+      notes: sub.notes,
+    });
   }
 
   async getBillingPortalUrl(user: User): Promise<string> {

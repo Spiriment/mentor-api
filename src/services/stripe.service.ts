@@ -89,20 +89,29 @@ class StripeService {
     subscriptionId: string,
     tier: 'basic' | 'pro' | 'premium',
     interval: 'monthly' | 'annual',
-  ): Promise<void> {
+    opts: { chargeNow?: boolean } = {},
+  ): Promise<{ applied: boolean }> {
     const priceId = TIER_PRICE_MAP[interval === 'annual' ? `${tier}_annual` : tier];
     if (!priceId) throw new AppError(`Price ID for tier "${tier}" is not configured`, 500);
 
     const sub = await this.client.subscriptions.retrieve(subscriptionId);
     const item = sub.items.data[0];
     if (!item) throw new AppError('Subscription has no items', 500);
-    if (item.price?.id === priceId) return;
+    if (item.price?.id === priceId) return { applied: true };
 
-    await this.client.subscriptions.update(subscriptionId, {
+    const updated = await this.client.subscriptions.update(subscriptionId, {
       items: [{ id: item.id, price: priceId }],
-      proration_behavior: 'create_prorations',
       metadata: { ...(sub.metadata ?? {}), tier },
+      ...(opts.chargeNow
+        ? {
+            // A member's own upgrade: charge the prorated difference now, and only switch
+            // the plan once that payment succeeds (a failed card leaves the old plan as it was)
+            proration_behavior: 'always_invoice' as const,
+            payment_behavior: 'pending_if_incomplete' as const,
+          }
+        : { proration_behavior: 'create_prorations' as const }),
     });
+    return { applied: !updated.pending_update };
   }
 
   async createBillingPortalSession(user: User, returnUrl: string): Promise<string> {

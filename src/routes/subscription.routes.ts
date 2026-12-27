@@ -3,6 +3,7 @@ import { authenticateToken } from '../middleware/auth.middleware';
 import {
   getMySubscription,
   createCheckout,
+  changePlan,
   getBillingPortal,
   cancelSubscription,
   redeemPromoCode,
@@ -17,6 +18,7 @@ router.use(authenticateToken);
 
 router.get('/me', getMySubscription);
 router.post('/checkout', createCheckout);
+router.post('/change-plan', changePlan);
 router.post('/portal', getBillingPortal);
 router.post('/cancel', cancelSubscription);
 router.post('/redeem', redeemPromoCode);
