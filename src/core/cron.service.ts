@@ -21,6 +21,7 @@ import { mrrSnapshotService } from "@/services/mrrSnapshot.service";
 import { webhookIdempotencyService } from "@/services/webhookIdempotency.service";
 import { quizNotificationService } from "@/services/quizNotification.service";
 import { adminBroadcastService } from "@/services/adminBroadcast.service";
+import { birthdayService } from "@/services/birthday.service";
 
 export class CronService {
   private dataSource: DataSource;
@@ -586,6 +587,23 @@ export class CronService {
       );
       this.tasks.set("broadcast-schedule", broadcastScheduleTask);
       logger.info("Broadcast schedule cron scheduled (every minute UTC)");
+
+      // Birthday blessings — every hour; greets people at 8 AM on their own clock
+      const birthdayTask = this.scheduleOnce("birthday-greetings", "0 * * * *",
+        async () => {
+          try {
+            await birthdayService.sendBirthdayGreetings();
+          } catch (err) {
+            logger.error(
+              "Error in birthday greetings cron",
+              err instanceof Error ? err : new Error(String(err)),
+            );
+          }
+        },
+        { timezone: "UTC" },
+      );
+      this.tasks.set("birthday-greetings", birthdayTask);
+      logger.info("Birthday greetings cron scheduled (hourly, 8 AM local per user)");
 
       const cronRunsPruneTask = this.scheduleOnce(
         "cron-runs-prune",

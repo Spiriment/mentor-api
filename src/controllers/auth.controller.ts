@@ -22,6 +22,7 @@ import {
   privacyNoticeVersionSchema,
 } from '@/church-portal/services/churchPrivacyNotice.service';
 import { calcAge, MIN_USER_AGE } from '@/common/constants/userAge';
+import { isValidTimeZone } from '@/common/sessionAvailability';
 
 export class AuthController {
   private logger: Logger;
@@ -680,6 +681,10 @@ export class AuthController {
           obj[key] = updateData[key];
           return obj;
         }, {} as any);
+
+      if ('timezone' in filteredData && !isValidTimeZone(filteredData.timezone)) {
+        delete filteredData.timezone;
+      }
 
       if (filteredData.birthday) {
         const birthday = new Date(filteredData.birthday);
