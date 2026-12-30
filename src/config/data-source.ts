@@ -74,6 +74,7 @@ import {
   ChallengeProgress,
   ChallengeCode,
   ChallengePartner,
+  PrayerRequest,
 } from '@/database/entities';
 
 import { ChurchPrivacyAcceptance } from '@/church-portal/entities/churchPrivacyAcceptance.entity';
@@ -180,6 +181,7 @@ export const AppDataSource = new DataSource({
     ChallengeProgress,
     ChallengeCode,
     ChallengePartner,
+    PrayerRequest,
   ],
   migrations: [
     process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging'

@@ -49,7 +49,9 @@ import marketingRoutes from './marketing.routes';
 import safetyRoutes from './safety.routes';
 import activityRoutes from './activity.routes';
 import wordChallengeRoutes from './wordChallenge.routes';
+import prayerRequestRoutes from './prayerRequest.routes';
 import { mentorshipEndingSupported } from '@/services/mentorCapacity.service';
+import { prayerRequestsSupported } from '@/services/prayerRequest.service';
 
 let queueManager: QueueManager | null = null;
 let queueService: QueueService | null = null;
@@ -121,12 +123,13 @@ const createRootRoutes = () => {
   /** Public (no auth — must work before login): latest/minimum app versions + store links. */
   rootRouter.get('/api/app/version', async (_req, res, next) => {
     try {
-      const [info, endMentorship] = await Promise.all([
+      const [info, endMentorship, prayerRequests] = await Promise.all([
         appReleaseService.getPublicVersionInfo(),
         mentorshipEndingSupported(),
+        prayerRequestsSupported(),
       ]);
       // features: what this server can do, so a newer app hides buttons an older server can't handle
-      res.json({ success: true, data: { ...info, features: { endMentorship } } });
+      res.json({ success: true, data: { ...info, features: { endMentorship, prayerRequests } } });
     } catch (error) {
       next(error);
     }
@@ -240,6 +243,7 @@ const createRootRoutes = () => {
   // Activity calendar
   rootRouter.use('/api/activity', activityRoutes);
   rootRouter.use('/api/challenges', wordChallengeRoutes);
+  rootRouter.use('/api/prayer-requests', prayerRequestRoutes);
 
   // Public email icons (store buttons in broadcasts)
   rootRouter.use(
