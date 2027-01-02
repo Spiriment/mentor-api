@@ -19,11 +19,6 @@ export const PUSH_DESTINATIONS = {
    */
   review: { type: 'app_update', label: 'Rate the app' },
   /**
-   * The Christmas countdown screen (Dec 2026). Needs the Dec 2026 countdown OTA; older app
-   * versions don't know the type and open Notifications instead.
-   */
-  christmas: { type: 'christmas_countdown', label: 'Christmas countdown' },
-  /**
    * The "21 Days in the Word" challenge screen (Jan 2027). Needs the challenge OTA; older app
    * versions don't know the type and open Notifications instead.
    */
